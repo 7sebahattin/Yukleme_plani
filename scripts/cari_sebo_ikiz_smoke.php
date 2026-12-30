@@ -228,4 +228,175 @@ ok('Enter tuşu formu göndermez (fetch=0) ve odağı sonraki kutuya (ckUnvan) t
     is_array($jr) && !empty($jr['enterDef']) && ($jr['focused'] ?? '') === 'ckUnvan' && ($jr['fetchCalls'] ?? -1) === 0 && !empty($jr['ctrlSDef']) && ($jr['reqSubmits'] ?? 0) === 1,
     (string)$jsOut);
 
+echo "\n=== 8. 12 maddelik kayıt ve veri koruma testleri ===\n";
+// Madde 1: Ü000001 Türkçe büyük harfli yeni üretici + mevcut Ü kodlu kart kaydı
+$rUret = cari_t_istek([
+    'dosya' => 'cari_kaydet.php', 'yontem' => 'POST',
+    'server' => ['HTTP_X_REQUESTED_WITH' => 'fetch'],
+    'post' => [
+        'csrf' => 'test-csrf-belirteci', 'islem' => 'kart_kaydet', 'id' => '0', 'pasif_form' => '1', 'kod_oto' => '1',
+        'kod' => 'Ü000001', 'unvan' => 'YENİ ÜRETİCİ TEST', 'tip' => 'mustahsil', 'para_birimi' => 'TRY',
+    ],
+]);
+$jUret = json_decode($rUret['govde'], true);
+ok('Madde 1: Ü000001 Türkçe büyük harfli yeni üretici kaydolur ve Ü korunur',
+    $rUret['kod'] === 200 && !empty($jUret['ok']) && cari_kart_oku($pdo, (int)$jUret['id'])['kod'] === 'Ü000001',
+    $rUret['govde']);
+
+// Madde 5: Türkçe binlik nokta (1.250 → 1250, 150.000 → 150000) ve oranlarda 5.5 → 5.50
+ok('Madde 5: cari_sebo_dec_coz binlik nokta (1.250=1250, 150.000=150000) ve oran (5.5=5.50)',
+    cari_sebo_dec_coz('1.250', 2, 0.0, 999999999.0, true) === '1250.00'
+    && cari_sebo_dec_coz('150.000', 2, 0.0, 999999999.0, true) === '150000.00'
+    && cari_sebo_dec_coz('1.250.000', 4, 0.0, 999999999.0, true) === '1250000.0000'
+    && cari_sebo_dec_coz('25,1234', 4, 0.0, 999999999.0, true) === '25.1234'
+    && cari_sebo_dec_coz('5.5', 2, 0.0, 100.0, false) === '5.50');
+
+// Madde 8: Bahçe/Sera hatalı sayı veya tarih sessizce boş yazılmaz, hata döner
+$rHataBs = cari_t_istek([
+    'dosya' => 'cari_kaydet.php', 'yontem' => 'POST',
+    'server' => ['HTTP_X_REQUESTED_WITH' => 'fetch'],
+    'post' => [
+        'csrf' => 'test-csrf-belirteci', 'islem' => 'kart_kaydet', 'id' => (string)$id1, 'pasif_form' => '1', 'sebo_ek_form' => '1', 'bahce_gonder' => '1',
+        'kod' => 'M000030', 'unvan' => 'ÖRNEK MÜŞTERİ TARIM LTD.ŞTİ.', 'tip' => 'musteri', 'para_birimi' => 'TRY',
+        'bs_adi' => ['BAHÇE X'], 'bs_kilo' => ['abc'], 'bs_tarih' => ['2026-02-31'],
+    ],
+]);
+$jHataBs = json_decode($rHataBs['govde'], true);
+ok('Madde 8: Bahçe/Sera hatalı kilo/tarih 422 hata döner, kaydetmez',
+    $rHataBs['kod'] === 422 && empty($jHataBs['ok']) && str_contains((string)($jHataBs['hata'] ?? ''), 'Bahçe/Sera'),
+    $rHataBs['govde']);
+
+// Madde 9: Eşzamanlı iki yeni kart aynı kodla (Ü000001) gelirse sunucu sıradakini (Ü000002) verir ve bildirir
+$rCakis = cari_t_istek([
+    'dosya' => 'cari_kaydet.php', 'yontem' => 'POST',
+    'server' => ['HTTP_X_REQUESTED_WITH' => 'fetch'],
+    'post' => [
+        'csrf' => 'test-csrf-belirteci', 'islem' => 'kart_kaydet', 'id' => '0', 'pasif_form' => '1', 'kod_oto' => '1',
+        'kod' => 'Ü000001', 'unvan' => 'EŞZAMANLI ÜRETİCİ İKİ', 'tip' => 'mustahsil', 'para_birimi' => 'TRY',
+    ],
+]);
+$jCakis = json_decode($rCakis['govde'], true);
+ok('Madde 9: kod çakışmasında sunucu sıradaki kodu (Ü000002) verir ve uyari ile bildirir',
+    $rCakis['kod'] === 200 && !empty($jCakis['ok'])
+    && str_contains((string)($jCakis['uyari'] ?? ''), 'Ü000002')
+    && cari_kart_oku($pdo, (int)$jCakis['id'])['kod'] === 'Ü000002',
+    $rCakis['govde']);
+
+// Madde 10: Şube bilinmiyorsa alt durum satırında MERKEZ uydurulmaz, boş kalır
+$rSubesiz = cari_t_istek(['dosya' => 'cari_kartlari.php', 'get' => ['id' => (int)$jUret['id']]]);
+ok('Madde 10: şube bilinmiyorken alt satırda MERKEZ yazmaz (boş kalır)',
+    str_contains($rSubesiz['govde'], '<span class="ck-durum-sube"></span>'));
+
+// Madde 12: Yalnız doğrulanmış SEBO seçenekleri listede (uydurma 3/2/4/5 yok)
+ok('Madde 12: SEBO seçenek listelerinde yalnız doğrulanmış değerler var',
+    array_keys(cari_sebo_fatura_tipleri()) === [1, 2]
+    && array_keys(cari_sebo_odeme_sekilleri()) === [1]
+    && array_keys(cari_sebo_artikel_tipleri()) === [0]
+    && array_keys(cari_sebo_satis_fiyatlari()) === [1]
+    && array_keys(cari_sebo_vergi_tipleri_musteri()) === [1, 6]
+    && array_keys(cari_sebo_vergi_tipleri_uretici()) === [1]
+    && array_keys(cari_sebo_satis_tipleri()) === [1]
+    && array_keys(cari_sebo_belge_sekilleri()) === [2]);
+
+echo "\n=== 9. ORTAK TEST: Gerçek pencereden aç → dokunmadan kaydet → HİÇBİR ALAN DEĞİŞMEZ ===\n";
+// Pasif grup + pasif hissedar + hem VKN hem TCKN + çok satırlı adres + 4 haneli risk/fiyat/tutar + Ü kodlu kart
+$pasifGrup = cari_tanim_kaydet($pdo, 'grup', 'ESKİ PASİF GRUP', 50, 1);
+$pasifGrupId = (int)$pasifGrup['id'];
+cari_tanim_durum($pdo, $pasifGrupId, false, 1);
+
+$pasifHiss = cari_kart_kaydet($pdo, ['kod' => 'Ü000099', 'unvan' => 'PASİF HİSSEDAR KART', 'tip' => 'mustahsil', 'para_birimi' => 'TRY', 'aktif' => '0'], 1);
+$pasifHissId = (int)$pasifHiss['id'];
+
+$vknTam = cari_t_vkn('987654321');
+$tcknTam = cari_t_tckn('123456789');
+$cokSatirAdres = "MERKEZ MAH. 1. CADDE NO:12\nFİNİKE / ANTALYA";
+$kTam = cari_kart_kaydet($pdo, [
+    'kod' => 'Ü000055', 'unvan' => 'TAM DOLU KART ROUNDTRIP TEST', 'tip' => 'mustahsil',
+    'grup_id' => (string)$pasifGrupId, 'vergi_dairesi' => 'FİNİKE',
+    'vergi_no' => $vknTam, 'tckn' => $tcknTam, 'dogum_tarihi' => '1980-05-15',
+    'telefon' => '05321112233', 'eposta' => 'test@ornek.test', 'adres' => $cokSatirAdres,
+    'il' => 'ANTALYA', 'ulke' => 'TÜRKİYE', 'yetkili' => 'AHMET TEST', 'iban' => 'TR330006100519786457841326',
+    'para_birimi' => 'TRY', 'vade_gun' => '30', 'notlar' => "SATIR 1\nSATIR 2", 'aktif' => '1',
+], 1);
+$idTam = (int)$kTam['id'];
+cari_sebo_ek_kaydet($pdo, $idTam, [
+    'sebo_ek_form' => '1', 'sebo_ek_yeni' => '0', 'bahce_gonder' => '1',
+    'kisa_kod' => '55', 'fatura_tipi' => '1', 'irsaliye_tipi' => '1', 'odeme_sekli' => '2', // doğrulanmamış Kod #2 de korunmalı!
+    'vergi_tipi' => '1', 'satis_tipi' => '1', 'belge_sekli' => '2',
+    'sebo_risk_limiti' => '125.000,1234', 'iskonto_orani' => '5.5',
+    'hissedar_cari_id' => (string)$pasifHissId, 'hisse_pay' => '40', 'hisse_payda' => '100',
+    'bs_adi' => ['SERA 1'], 'bs_aciklama' => ['NAR BAHÇESİ'], 'bs_adet' => ['1.250'],
+    'bs_kilo' => ['150.000'], 'bs_fiyat' => ['25,1234'], 'bs_tutar' => ['3.768.510,5678'], 'bs_tarih' => ['2026-09-15'],
+], 1);
+
+$onceK  = cari_kart_oku($pdo, $idTam);
+$onceE  = cari_sebo_ek_oku($pdo, $idTam);
+$onceBs = cari_bahce_sera_oku($pdo, $idTam);
+
+// Gerçek pencere HTML'ini üret ve tarayıcının göndereceği FormData'yı DOMDocument ile birebir çıkar
+$rPencere = cari_t_istek(['dosya' => 'cari_kartlari.php', 'get' => ['parca' => 'detay', 'id' => $idTam]]);
+$dom = new DOMDocument();
+@$dom->loadHTML('<?xml encoding="utf-8"?>' . $rPencere['govde']);
+$xp = new DOMXPath($dom);
+$formPost = [];
+$ekleAlan = static function (string $name, string $val) use (&$formPost): void {
+    if (str_ends_with($name, '[]')) {
+        $k = substr($name, 0, -2);
+        $formPost[$k][] = $val;
+    } else {
+        $formPost[$name] = $val;
+    }
+};
+foreach ($xp->query('//form[@id="ckKartForm"]//*[self::input or self::select or self::textarea]') as $el) {
+    /** @var DOMElement $el */
+    $nm = $el->getAttribute('name');
+    if ($nm === '' || $el->hasAttribute('disabled')) continue;
+    $tag = strtolower($el->tagName);
+    if ($tag === 'input') {
+        $tp = strtolower($el->getAttribute('type') ?: 'text');
+        if ($tp === 'checkbox' || $tp === 'radio') {
+            if ($el->hasAttribute('checked')) $ekleAlan($nm, $el->getAttribute('value') ?: 'on');
+        } elseif ($tp !== 'submit' && $tp !== 'button') {
+            $ekleAlan($nm, $el->getAttribute('value'));
+        }
+    } elseif ($tag === 'textarea') {
+        $ekleAlan($nm, $el->textContent);
+    } elseif ($tag === 'select') {
+        $val = '';
+        $opts = $xp->query('.//option', $el);
+        foreach ($opts as $iOpt => $opt) {
+            /** @var DOMElement $opt */
+            if ($iOpt === 0) $val = $opt->getAttribute('value');
+            if ($opt->hasAttribute('selected')) { $val = $opt->getAttribute('value'); break; }
+        }
+        $ekleAlan($nm, $val);
+    }
+}
+$formPost['csrf'] = 'test-csrf-belirteci';
+
+$rRound = cari_t_istek([
+    'dosya' => 'cari_kaydet.php', 'yontem' => 'POST',
+    'server' => ['HTTP_X_REQUESTED_WITH' => 'fetch'],
+    'post' => $formPost,
+]);
+$jRound = json_decode($rRound['govde'], true);
+$sonraK  = cari_kart_oku($pdo, $idTam);
+$sonraE  = cari_sebo_ek_oku($pdo, $idTam);
+$sonraBs = cari_bahce_sera_oku($pdo, $idTam);
+
+ok('ORTAK TEST: gerçek pencereden dokunmadan kayıt başarılı (ok=true)', $rRound['kod'] === 200 && !empty($jRound['ok']), $rRound['govde']);
+ok('ORTAK TEST: VKN + TCKN + pasif grup + çok satırlı adres + Ü kod dahil cari_kartlar birebir aynı',
+    $onceK === $sonraK && $sonraK['vergi_no'] === $vknTam && $sonraK['tckn'] === $tcknTam
+    && (int)$sonraK['grup_id'] === $pasifGrupId && $sonraK['adres'] === $cokSatirAdres,
+    json_encode(['once' => $onceK, 'sonra' => $sonraK]));
+ok('ORTAK TEST: pasif hissedar + 4 haneli risk limiti + Kod #2 dahil cari_kart_sebo_ek birebir aynı',
+    $onceE === $sonraE && (int)$sonraE['hissedar_cari_id'] === $pasifHissId
+    && (string)$sonraE['sebo_risk_limiti'] === '125000.1234' && (int)$sonraE['odeme_sekli'] === 2,
+    json_encode(['once' => $onceE, 'sonra' => $sonraE]));
+ok('ORTAK TEST: 4 haneli fiyat/tutar + 150.000 kilo dahil cari_bahce_sera birebir aynı',
+    $onceBs === $sonraBs && (float)$sonraBs[0]['kilo'] === 150000.0
+    && number_format((float)$sonraBs[0]['fiyat'], 4, '.', '') === '25.1234'
+    && number_format((float)$sonraBs[0]['tutar'], 4, '.', '') === '3768510.5678',
+    json_encode(['once' => $onceBs, 'sonra' => $sonraBs]));
+
 siparis_test_bitir();

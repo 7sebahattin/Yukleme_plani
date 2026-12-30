@@ -489,15 +489,28 @@ html[data-theme="dark"] .ck-girdi.ck-hatali { background: #451212 !important; }
 }
 .ck-mini-not { font-size: .73rem; color: var(--ck-muted); text-align: right; }
 
-/* Bahçe / Sera */
+/* Çok satırlı eski adres kutusu */
+.pt.pt.pt textarea.ck-adres-cok { min-height: 44px; padding: 3px 6px; line-height: 1.3; }
+
+/* Bahçe / Sera (tam pencere eninde, yazılar kesilmeden görünür) */
 .ck-bahce-btn-sar { display: flex; justify-content: flex-end; }
 .ck-bahce-ac { width: 100%; }
+.ck-bahce-panel { margin-top: 2px; }
 .ck-bahce-bas { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ck-bahce-sar { overflow-x: auto; }
-.ck-bahce-tablo { width: 100%; border-collapse: collapse; font-size: .77rem; }
+.ck-bahce-tablo { width: 100%; min-width: 660px; border-collapse: collapse; font-size: .78rem; table-layout: fixed; }
+.ck-bs-col-adi  { width: 105px; }
+.ck-bs-col-ack  { width: 145px; }
+.ck-bs-col-adet { width: 62px; }
+.ck-bs-col-kilo { width: 88px; }
+.ck-bs-col-fiy  { width: 72px; }
+.ck-bs-col-tut  { width: 100px; }
+.ck-bs-col-tar  { width: 118px; }
+.ck-bs-col-sil  { width: 26px; }
 .ck-bahce-tablo th { background: var(--ck-head); color: #fff; padding: 4px 5px; white-space: nowrap; }
 .ck-bahce-tablo td { padding: 2px; border: 1px solid var(--ck-border); }
-.ck-satir-sil { border: 0; background: transparent; color: #d92626; font-weight: 800; cursor: pointer; padding: 2px 6px; }
+.ck-bahce-tablo .ck-girdi { padding: 1px 4px; font-size: .77rem; }
+.ck-satir-sil { border: 0; background: transparent; color: #d92626; font-weight: 800; cursor: pointer; padding: 2px 4px; }
 
 /* Uyarı ve Notlar */
 .ck-notlar-sar { display: flex; flex-direction: column; gap: 4px; flex: 1; }

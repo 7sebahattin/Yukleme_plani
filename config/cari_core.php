@@ -420,7 +420,7 @@ function cari_tarih_gecerli(string $t): bool
     return $t >= '2000-01-01' && $t <= date('Y-m-d', strtotime('+366 days'));
 }
 
-function cari_kod_normalize(string $k): string { return mb_strtoupper(trim($k), 'UTF-8'); }
+function cari_kod_normalize(string $k): string { return mb_strtoupper(strtr(trim($k), ['i' => 'İ', 'ı' => 'I']), 'UTF-8'); }
 
 /** C + 5 hane, en büyük C\d+ + 1. */
 function cari_kod_oner(PDO $pdo): string
@@ -452,7 +452,7 @@ function cari_kart_dogrula(PDO $pdo, array $g, ?int $id): array
     $kod = cari_kod_normalize((string)($g['kod'] ?? ''));
     if ($kod === '') {
         $kod = cari_kod_oner($pdo);
-    } elseif (!preg_match('/^[A-Z0-9._-]{1,30}$/', $kod)) {
+    } elseif (!preg_match('/^[A-ZÇĞİÖŞÜ0-9._-]{1,30}$/u', $kod)) {
         $h['kod'] = 'Kod 1-30 karakter; yalnız harf, rakam, . _ -';
     }
     if (!isset($h['kod'])) {

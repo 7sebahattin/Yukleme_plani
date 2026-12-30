@@ -245,40 +245,41 @@ function cari_sebo_ek_migrate(PDO $pdo): array
     return $rapor;
 }
 
-// ── SEBO sabit seçenek listeleri ve varsayılanları ──────────────────────────
+// ── SEBO doğrulanmış seçenek listeleri (yalnız SEBO kopyası ve ekran görüntüsüyle doğrulanmış değerler;
+//    kayıtlı başka bir sayısal kod varsa ekranda "Kod #N" olarak korunur, köprüde doğrulanmamış değer yazılmaz) ──
 
-/** @return array<int,string> CARIKART.FATURA_TIPI */
-function cari_sebo_fatura_tipleri(): array { return [1 => 'KAĞIT', 2 => 'E-FATURA', 3 => 'E-ARŞİV']; }
+/** @return array<int,string> CARIKART.FATURA_TIPI (1=KAĞIT 254 kayıt, 2=E-FATURA 2 kayıt) */
+function cari_sebo_fatura_tipleri(): array { return [1 => 'KAĞIT', 2 => 'E-FATURA']; }
 
-/** @return array<int,string> CARIKART.IRSALIYE_TIPI */
+/** @return array<int,string> CARIKART.IRSALIYE_TIPI (1=KAĞIT 255 kayıt, 2=E-İRSALİYE 1 kayıt) */
 function cari_sebo_irsaliye_tipleri(): array { return [1 => 'KAĞIT', 2 => 'E-İRSALİYE']; }
 
-/** @return array<int,string> CARIKART.ODEME_SEKLI */
-function cari_sebo_odeme_sekilleri(): array { return [1 => 'PEŞİN', 2 => 'VADELİ']; }
+/** @return array<int,string> CARIKART.ODEME_SEKLI (1=PEŞİN 188 kayıt; 2=68 kayıt ama ekran metni resimde doğrulanmadı, mevcut kartta Kod #2 korunur) */
+function cari_sebo_odeme_sekilleri(): array { return [1 => 'PEŞİN']; }
 
-/** @return array<int,string> CARIKART.STOK_ARTIKEL */
-function cari_sebo_artikel_tipleri(): array { return [0 => 'Stok Kodu', 1 => 'Özel Artikel']; }
+/** @return array<int,string> CARIKART.STOK_ARTIKEL (0=Stok Kodu 256/256 kayıt) */
+function cari_sebo_artikel_tipleri(): array { return [0 => 'Stok Kodu']; }
 
-/** @return array<int,string> CARIKART.SATIS_FIYATI */
-function cari_sebo_satis_fiyatlari(): array { return [1 => 'Satış Fiyatı-1', 2 => 'Satış Fiyatı-2', 3 => 'Satış Fiyatı-3']; }
+/** @return array<int,string> CARIKART.SATIS_FIYATI (1=Satış Fiyatı-1 256/256 kayıt) */
+function cari_sebo_satis_fiyatlari(): array { return [1 => 'Satış Fiyatı-1']; }
 
-/** @return array<int,string> CARIKART.VERGI_TIPI — Müşteri sekmesi seçenek listesi (Ref 136=1 GERÇEK, Ref 303/90/91=6 YURT DIŞI / İHRACAT) */
+/** @return array<int,string> CARIKART.VERGI_TIPI — Müşteri sekmesi (1=GERÇEK 63 kayıt, 6=YURT DIŞI / İHRACAT 6 kayıt) */
 function cari_sebo_vergi_tipleri_musteri(): array
 {
-    return [1 => 'GERÇEK', 2 => 'BASİT USUL', 3 => 'TÜZEL', 4 => 'ÇİFTÇİ', 5 => 'KAMU', 6 => 'YURT DIŞI / İHRACAT'];
+    return [1 => 'GERÇEK', 6 => 'YURT DIŞI / İHRACAT'];
 }
 
-/** @return array<int,string> CARIKART.VERGI_TIPI — Üretici sekmesi seçenek listesi (Ref 18/25/138=1 ÇİFTÇİ) */
+/** @return array<int,string> CARIKART.VERGI_TIPI — Üretici sekmesi (1=ÇİFTÇİ 82 kayıt) */
 function cari_sebo_vergi_tipleri_uretici(): array
 {
-    return [1 => 'ÇİFTÇİ', 2 => 'TÜCCAR', 3 => 'TÜZEL', 4 => 'KOOPERATİF', 5 => 'KAMU', 6 => 'YURT DIŞI'];
+    return [1 => 'ÇİFTÇİ'];
 }
 
-/** @return array<int,string> CARIKART.SATIS_TIPI */
-function cari_sebo_satis_tipleri(): array { return [1 => 'KOMİSYON', 2 => 'TÜCCAR']; }
+/** @return array<int,string> CARIKART.SATIS_TIPI (1=KOMİSYON 256/256 kayıt) */
+function cari_sebo_satis_tipleri(): array { return [1 => 'KOMİSYON']; }
 
-/** @return array<int,string> CARIKART.BELGE_SEKLI */
-function cari_sebo_belge_sekilleri(): array { return [1 => 'FATURA', 2 => 'MAKBUZ']; }
+/** @return array<int,string> CARIKART.BELGE_SEKLI (2=MAKBUZ 256/256 kayıt) */
+function cari_sebo_belge_sekilleri(): array { return [2 => 'MAKBUZ']; }
 
 /** @return array<string,string> SEBO EBELGEPROFIL standart listesi (kod => ad) */
 function cari_sebo_eprofil_listesi(): array
@@ -592,43 +593,57 @@ function cari_son_islem_toplu(PDO $pdo, array $ids): array
 
 // ── Yazma ve doğrulama yardımcıları ─────────────────────────────────────────
 
-/** Ondalık metni normalize eder; boşsa null, geçersizse false. */
-function cari_sebo_dec_coz(mixed $ham, int $ondalik = 2, float $min = 0.0, float $max = 999999999999.0): string|null|false
+/**
+ * Ondalık metni normalize eder; boşsa null, geçersizse false.
+ * $noktaBinlik=true (Kilo, Fiyat, Tutar, Risk Limiti): "1.250" → 1250, "150.000" → 150000, "1.250,50" → 1250.50.
+ * $noktaBinlik=false (Oranlar): "5.5" → 5.50, "5,5" → 5.50.
+ */
+function cari_sebo_dec_coz(mixed $ham, int $ondalik = 2, float $min = 0.0, float $max = 999999999999.0, bool $noktaBinlik = true): string|null|false
 {
     if ($ham === null) return null;
     if (is_array($ham) || is_object($ham) || is_bool($ham)) return false;
     $s = preg_replace('/[\s\x{00A0}]+/u', '', trim((string)$ham)) ?? '';
     if ($s === '') return null;
-    if (str_contains($s, ',')) $s = str_replace(',', '.', str_replace('.', '', $s));
+    if (str_contains($s, ',')) {
+        if (substr_count($s, ',') > 1) return false;
+        $s = str_replace(',', '.', str_replace('.', '', $s));
+    } elseif (str_contains($s, '.')) {
+        if ($noktaBinlik && preg_match('/^-?[1-9]\d{0,2}(\.\d{3})+$/', $s)) {
+            $s = str_replace('.', '', $s);
+        } elseif (substr_count($s, '.') > 1) {
+            return false;
+        }
+    }
     if (!preg_match('/^-?\d+(\.\d+)?$/', $s)) return false;
     $v = (float)$s;
     if (!is_finite($v) || $v < $min || $v > $max) return false;
     return number_format($v, $ondalik, '.', '');
 }
 
-/** Tam sayı çözer; boşsa null, geçersizse false. */
+/** Tam sayı çözer (Türkçe binlik nokta destekli: "4.000" → 4000); boşsa null, geçersizse false. */
 function cari_sebo_int_coz(mixed $ham, int $min = 0, int $max = 2147483647): int|null|false
 {
     if ($ham === null) return null;
     if (is_array($ham) || is_object($ham) || is_bool($ham)) return false;
-    $s = trim((string)$ham);
+    $s = preg_replace('/[\s\x{00A0}]+/u', '', trim((string)$ham)) ?? '';
     if ($s === '') return null;
+    if (preg_match('/^-?[1-9]\d{0,2}(\.\d{3})+$/', $s)) $s = str_replace('.', '', $s);
     if (!preg_match('/^-?\d+$/', $s)) return false;
     $v = (int)$s;
     return ($v < $min || $v > $max) ? false : $v;
 }
 
 /**
- * SEBO ek alanlarını doğrular ve yalnız gerçekten değişen alan varsa cari_kart_sebo_ek / cari_bahce_sera'ya yazar.
- * Eski kartta hiçbir şey değiştirilmeden kaydedilirse tabloya gereksiz satır/UPDATE yazılmaz!
- * @return array{ok:bool,hata:?string,alanlar?:array<string,string>}
+ * SEBO ek alanlarını ve Bahçe/Sera satırlarını veritabanına yazmadan doğrular.
+ * @return array{ok:bool,hata:?string,alanlar?:array<string,string>,v?:array<string,mixed>,eski?:array<string,mixed>,bahce?:?list<array<string,mixed>>}
  */
-function cari_sebo_ek_kaydet(PDO $pdo, int $cariId, array $g, int $uid): array
+function cari_sebo_ek_dogrula(PDO $pdo, int $cariId, array $g): array
 {
-    if ($cariId <= 0 || !cari_sebo_ek_hazir($pdo)) return ['ok' => true, 'hata' => null];
-    if (empty($g['sebo_ek_form'])) return ['ok' => true, 'hata' => null];
+    if (!cari_sebo_ek_hazir($pdo) || empty($g['sebo_ek_form'])) {
+        return ['ok' => true, 'hata' => null, 'v' => [], 'eski' => [], 'bahce' => null];
+    }
 
-    $eski = cari_sebo_ek_oku($pdo, $cariId);
+    $eski = $cariId > 0 ? cari_sebo_ek_oku($pdo, $cariId) : [];
     $eskiVar = $eski !== [];
     $h = [];
     $v = [];
@@ -647,15 +662,13 @@ function cari_sebo_ek_kaydet(PDO $pdo, int $cariId, array $g, int $uid): array
         if ($r === false) { $h[$kol] = 'Geçersiz sayı.'; return; }
         $v[$kol] = $r;
     };
-    $ond = static function (string $kol, int $d = 2, float $max = 100.0) use ($g, &$v, &$h): void {
+    $ond = static function (string $kol, int $d = 2, float $max = 100.0, bool $noktaBinlik = false) use ($g, &$v, &$h): void {
         if (!array_key_exists($kol, $g)) return;
-        $r = cari_sebo_dec_coz($g[$kol], $d, 0.0, $max);
+        $r = cari_sebo_dec_coz($g[$kol], $d, 0.0, $max, $noktaBinlik);
         if ($r === false) { $h[$kol] = 'Geçersiz oran/tutar.'; return; }
         $v[$kol] = $r;
     };
     $bayrak = static function (string $kol) use ($g, $eski, $eskiVar, &$v): void {
-        // Checkbox formda gönderildiğinde '1' gelir; gönderilmediyse (ve alan formda gizli işaretçisiyle varsa):
-        // Eski kayıtta NULL idiyse ve işaretlenmediyse NULL korunur (0 uydurulmaz!).
         if (!empty($g[$kol]) && (string)$g[$kol] !== '0') { $v[$kol] = 1; return; }
         if (!$eskiVar || ($eski[$kol] ?? null) === null) {
             $v[$kol] = ($g['sebo_ek_yeni'] ?? '') === '1' ? 0 : null;
@@ -702,10 +715,10 @@ function cari_sebo_ek_kaydet(PDO $pdo, int $cariId, array $g, int $uid): array
     $metin('kefili', 60);
     $metin('gln', 20, false);
 
-    $ond('iskonto_orani', 2, 100.0);
-    $ond('kesinti_orani', 2, 100.0);
-    $ond('kar_orani', 2, 999.99);
-    $ond('sebo_risk_limiti', 4, 999999999999.0);
+    $ond('iskonto_orani', 2, 100.0, false);
+    $ond('kesinti_orani', 2, 100.0, false);
+    $ond('kar_orani', 2, 999.99, false);
+    $ond('sebo_risk_limiti', 4, 999999999999.0, true);
     $tam('vergi_tipi', 1, 20);
     $bayrak('rusum_kesintisi_yok');
     $tam('hks_stok_yasi', 0, 9999);
@@ -718,16 +731,16 @@ function cari_sebo_ek_kaydet(PDO $pdo, int $cariId, array $g, int $uid): array
     $tam('sebo_e_belge_tipi_ref', 0);
     $metin('kamu_harcama_vkn', 15, false);
 
-    $ond('komisyon_orani', 2, 100.0);
-    $ond('fis_komisyon_orani', 2, 100.0);
-    $ond('diger_kesinti1', 2, 100.0);
-    $ond('diger_kesinti2', 2, 100.0);
+    $ond('komisyon_orani', 2, 100.0, false);
+    $ond('fis_komisyon_orani', 2, 100.0, false);
+    $ond('diger_kesinti1', 2, 100.0, false);
+    $ond('diger_kesinti2', 2, 100.0, false);
     $bayrak('stopaj_kesintisi_yok');
     $tam('satis_tipi', 1, 9);
     $bayrak('bagkur_kesintisi_var');
     $tam('belge_sekli', 1, 9);
     $tam('hissedar_cari_id', 0);
-    if (!empty($v['hissedar_cari_id']) && (int)$v['hissedar_cari_id'] === $cariId) {
+    if ($cariId > 0 && !empty($v['hissedar_cari_id']) && (int)$v['hissedar_cari_id'] === $cariId) {
         $h['hissedar_cari_id'] = 'Cari kendisinin hissedarı olamaz.';
     }
     $tam('sebo_hisse_cari_ref', 0);
@@ -747,7 +760,7 @@ function cari_sebo_ek_kaydet(PDO $pdo, int $cariId, array $g, int $uid): array
     $metin('sube_adi', 60);
     $tam('sebo_sube_ref', 0);
 
-    // Metin değiştiyse bayat SEBO REF'i sıfırla (REF yeni seçilmediyse)
+    // Metin temizlendiyse bayat SEBO REF'i sıfırla
     $refCiftler = [
         ['ilce', 'sebo_ilce_id'], ['belde', 'sebo_belde_id'], ['plasiyer_adi', 'sebo_plasiyer_ref'],
         ['muh_kodu', 'sebo_mh_ref'], ['e_profil', 'sebo_e_profil_ref'], ['e_belge_tipi', 'sebo_e_belge_tipi_ref'],
@@ -757,14 +770,99 @@ function cari_sebo_ek_kaydet(PDO $pdo, int $cariId, array $g, int $uid): array
         if (array_key_exists($mKol, $v) && ($v[$mKol] === null || $v[$mKol] === '')) $v[$rKol] = null;
     }
 
+    // Bahçe / Sera satır doğrulaması (hatalı sayı veya tarih sessizce boş yazılmaz, hata döner!)
+    $yeniSatirlar = null;
+    if (!empty($g['bahce_gonder'])) {
+        $adlar = (array)($g['bs_adi'] ?? []);
+        $acklar = (array)($g['bs_aciklama'] ?? []);
+        $adetler = (array)($g['bs_adet'] ?? []);
+        $kilolar = (array)($g['bs_kilo'] ?? []);
+        $fiyatlar = (array)($g['bs_fiyat'] ?? []);
+        $tutarlar = (array)($g['bs_tutar'] ?? []);
+        $tarihler = (array)($g['bs_tarih'] ?? []);
+        $seboRefler = (array)($g['bs_sebo_ref'] ?? []);
+        $yeniSatirlar = [];
+        $n = max(count($adlar), count($acklar), count($adetler), count($kilolar), count($fiyatlar), count($tutarlar), count($tarihler));
+        for ($i = 0; $i < $n; $i++) {
+            $ad = mb_substr(tr_buyuk((string)($adlar[$i] ?? '')), 0, 120, 'UTF-8');
+            $ac = mb_substr(tr_buyuk((string)($acklar[$i] ?? '')), 0, 255, 'UTF-8');
+            $hamAdet = $adetler[$i] ?? null;
+            $hamKilo = $kilolar[$i] ?? null;
+            $hamFiy  = $fiyatlar[$i] ?? null;
+            $hamTut  = $tutarlar[$i] ?? null;
+            $tarHam  = trim((string)($tarihler[$i] ?? ''));
+
+            if ($ad === '' && $ac === '' && trim((string)$hamAdet) === '' && trim((string)$hamKilo) === ''
+                && trim((string)$hamFiy) === '' && trim((string)$hamTut) === '' && $tarHam === '') {
+                continue;
+            }
+            $sNo = $i + 1;
+            $adet = cari_sebo_int_coz($hamAdet, 0);
+            if ($adet === false) { $h['bs_adet'] = "Bahçe/Sera satır $sNo: Geçersiz adet."; continue; }
+            $kilo = cari_sebo_dec_coz($hamKilo, 2, 0.0, 999999999999.0, true);
+            if ($kilo === false) { $h['bs_kilo'] = "Bahçe/Sera satır $sNo: Geçersiz kilo."; continue; }
+            $fiy  = cari_sebo_dec_coz($hamFiy, 4, 0.0, 999999999999.0, true);
+            if ($fiy === false)  { $h['bs_fiyat'] = "Bahçe/Sera satır $sNo: Geçersiz fiyat."; continue; }
+            $tut  = cari_sebo_dec_coz($hamTut, 4, 0.0, 999999999999.0, true);
+            if ($tut === false)  { $h['bs_tutar'] = "Bahçe/Sera satır $sNo: Geçersiz tutar."; continue; }
+
+            $tar = '';
+            if ($tarHam !== '') {
+                if (preg_match('/^(\d{2})\.(\d{2})\.(\d{4})$/', $tarHam, $dm)) {
+                    $tar = $dm[3] . '-' . $dm[2] . '-' . $dm[1];
+                } else {
+                    $tar = $tarHam;
+                }
+                if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $tar, $dm) || !checkdate((int)$dm[2], (int)$dm[3], (int)$dm[1])) {
+                    $h['bs_tarih'] = "Bahçe/Sera satır $sNo: Geçersiz tarih.";
+                    continue;
+                }
+            }
+            $sref = cari_sebo_int_coz($seboRefler[$i] ?? null, 0);
+            $yeniSatirlar[] = [
+                'adi' => $ad, 'aciklama' => $ac === '' ? null : $ac,
+                'adet' => $adet, 'kilo' => $kilo, 'fiyat' => $fiy, 'tutar' => $tut,
+                'tarih' => $tar === '' ? null : $tar,
+                'sebo_ref' => ($sref === false || $sref === 0) ? null : $sref,
+            ];
+        }
+    }
+
     if ($h) return ['ok' => false, 'hata' => (string)reset($h), 'alanlar' => $h];
+    return ['ok' => true, 'hata' => null, 'v' => $v, 'eski' => $eski, 'bahce' => $yeniSatirlar];
+}
+
+/**
+ * SEBO ek alanlarını doğrular ve yalnız gerçekten değişen alan varsa cari_kart_sebo_ek / cari_bahce_sera'ya yazar.
+ * Eski kartta hiçbir şey değiştirilmeden kaydedilirse tabloya gereksiz satır/UPDATE yazılmaz!
+ * @return array{ok:bool,hata:?string,alanlar?:array<string,string>}
+ */
+function cari_sebo_ek_kaydet(PDO $pdo, int $cariId, array $g, int $uid): array
+{
+    if ($cariId <= 0 || !cari_sebo_ek_hazir($pdo)) return ['ok' => true, 'hata' => null];
+    if (empty($g['sebo_ek_form'])) return ['ok' => true, 'hata' => null];
+
+    $d = cari_sebo_ek_dogrula($pdo, $cariId, $g);
+    if (!$d['ok']) return ['ok' => false, 'hata' => $d['hata'], 'alanlar' => $d['alanlar'] ?? []];
+
+    $v = $d['v'] ?? [];
+    $eski = $d['eski'] ?? [];
+    $eskiVar = $eski !== [];
 
     // Eski kayıtla birebir aynı mı kontrol et (eski kart değişmeden kaydedilince satır/UPDATE yazılmaz)
+    $ondKolon = ['iskonto_orani', 'kesinti_orani', 'kar_orani', 'sebo_risk_limiti', 'komisyon_orani', 'fis_komisyon_orani', 'diger_kesinti1', 'diger_kesinti2'];
     $fark = [];
     foreach ($v as $k => $nv) {
         $ev = $eski[$k] ?? null;
-        if (($ev === null) !== ($nv === null) || ($ev !== null && (string)$ev !== (string)$nv)) {
+        if (($ev === null) !== ($nv === null)) {
             $fark[$k] = $nv;
+        } elseif ($ev !== null) {
+            if (in_array($k, $ondKolon, true) && is_numeric($ev) && is_numeric($nv)) {
+                $dHane = $k === 'sebo_risk_limiti' ? 4 : 2;
+                if (number_format((float)$ev, $dHane, '.', '') !== number_format((float)$nv, $dHane, '.', '')) $fark[$k] = $nv;
+            } elseif ((string)$ev !== (string)$nv) {
+                $fark[$k] = $nv;
+            }
         }
     }
 
@@ -787,39 +885,8 @@ function cari_sebo_ek_kaydet(PDO $pdo, int $cariId, array $g, int $uid): array
     }
 
     // Bahçe / Sera satırları (yalnız formda bahce_gonder=1 geldiyse)
-    if (!empty($g['bahce_gonder'])) {
-        $adlar = (array)($g['bs_adi'] ?? []);
-        $acklar = (array)($g['bs_aciklama'] ?? []);
-        $adetler = (array)($g['bs_adet'] ?? []);
-        $kilolar = (array)($g['bs_kilo'] ?? []);
-        $fiyatlar = (array)($g['bs_fiyat'] ?? []);
-        $tutarlar = (array)($g['bs_tutar'] ?? []);
-        $tarihler = (array)($g['bs_tarih'] ?? []);
-        $seboRefler = (array)($g['bs_sebo_ref'] ?? []);
-        $yeniSatirlar = [];
-        $n = max(count($adlar), count($acklar));
-        for ($i = 0; $i < $n; $i++) {
-            $ad = mb_substr(tr_buyuk((string)($adlar[$i] ?? '')), 0, 120, 'UTF-8');
-            $ac = mb_substr(tr_buyuk((string)($acklar[$i] ?? '')), 0, 255, 'UTF-8');
-            $adet = cari_sebo_int_coz($adetler[$i] ?? null, 0);
-            $kilo = cari_sebo_dec_coz($kilolar[$i] ?? null, 2);
-            $fiy  = cari_sebo_dec_coz($fiyatlar[$i] ?? null, 4);
-            $tut  = cari_sebo_dec_coz($tutarlar[$i] ?? null, 4);
-            $tar  = trim((string)($tarihler[$i] ?? ''));
-            if ($tar !== '' && preg_match('/^(\d{2})\.(\d{2})\.(\d{4})$/', $tar, $dm)) $tar = $dm[3] . '-' . $dm[2] . '-' . $dm[1];
-            if ($tar !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tar)) $tar = '';
-            $sref = cari_sebo_int_coz($seboRefler[$i] ?? null, 0);
-            if ($ad === '' && $ac === '' && $adet === null && $kilo === null && $fiy === null && $tut === null) continue;
-            $yeniSatirlar[] = [
-                'adi' => $ad, 'aciklama' => $ac === '' ? null : $ac,
-                'adet' => $adet === false ? null : $adet,
-                'kilo' => $kilo === false ? null : $kilo,
-                'fiyat' => $fiy === false ? null : $fiy,
-                'tutar' => $tut === false ? null : $tut,
-                'tarih' => $tar === '' ? null : $tar,
-                'sebo_ref' => ($sref === false || $sref === 0) ? null : $sref,
-            ];
-        }
+    $yeniSatirlar = $d['bahce'] ?? null;
+    if (is_array($yeniSatirlar)) {
         $eskiSatirlar = cari_bahce_sera_oku($pdo, $cariId);
         $norm = static fn(array $r): array => [
             'adi' => (string)($r['adi'] ?? ''), 'aciklama' => $r['aciklama'] ?? null,

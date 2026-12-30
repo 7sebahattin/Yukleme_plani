@@ -20,6 +20,19 @@ function ckp_dec_tr(mixed $v, int $d = 2): string
     return number_format((float)$v, $d, ',', '.');
 }
 
+/** 4 haneli fiyat/tutar/risk değerlerinde küsuratı kesmeden (en az $minD, en çok $maxD hane) gösterir. */
+function ckp_dec_tr_esnek(mixed $v, int $minD = 2, int $maxD = 4): string
+{
+    if ($v === null || $v === '') return '';
+    $s = number_format((float)$v, $maxD, ',', '.');
+    $p = strpos($s, ',');
+    if ($p === false) return $s;
+    $tam = substr($s, 0, $p);
+    $ond = rtrim(substr($s, $p + 1), '0');
+    if (strlen($ond) < $minD) $ond = str_pad($ond, $minD, '0');
+    return $ond === '' ? $tam : ($tam . ',' . $ond);
+}
+
 /** <select> seçenekleri: bilinmeyen kayıtlı değer varsa kaybetmeden ekler, null/boş ise boş seçenek seçilir. */
 function ckp_opt(array $liste, mixed $secili, bool $bosEkle = true): string
 {
@@ -139,8 +152,22 @@ function ckp_pencere_html(PDO $pdo, ?array $kart, ?array $kopya = null, string $
         $tipOpt .= '<option value="' . h($tk) . '"' . ($tk === $tip ? ' selected' : '') . '>' . h($tad) . '</option>';
     }
     $grpOpt = '<option value=""></option>';
+    $grpBulundu = ($grupId <= 0);
     foreach ($gruplar as $g) {
-        $grpOpt .= '<option value="' . (int)$g['id'] . '"' . ((int)$g['id'] === $grupId ? ' selected' : '') . '>' . h((string)$g['ad']) . '</option>';
+        $secG = ((int)$g['id'] === $grupId);
+        if ($secG) $grpBulundu = true;
+        $grpOpt .= '<option value="' . (int)$g['id'] . '"' . ($secG ? ' selected' : '') . '>' . h((string)$g['ad']) . '</option>';
+    }
+    if (!$grpBulundu && $grupId > 0) {
+        try {
+            $stG = $pdo->prepare("SELECT id, ad, aktif FROM cari_tanimlar WHERE id = ? AND tur = 'grup'");
+            $stG->execute([$grupId]);
+            $gr = $stG->fetch(PDO::FETCH_ASSOC);
+            if ($gr) {
+                $gEt = (string)$gr['ad'] . ((int)($gr['aktif'] ?? 1) !== 1 ? ' (Pasif)' : '');
+                $grpOpt .= '<option value="' . $grupId . '" selected>' . h($gEt) . '</option>';
+            }
+        } catch (Throwable $e) {}
     }
     $pbOpt = '';
     foreach (cari_para_birimleri() as $pKod) {
@@ -148,9 +175,23 @@ function ckp_pencere_html(PDO $pdo, ?array $kart, ?array $kopya = null, string $
     }
     $hissSec = (int)($ek['hissedar_cari_id'] ?? 0);
     $hissOpt = '<option value=""></option>';
+    $hissBulundu = ($hissSec <= 0);
     foreach ($hissedarlar as $hr) {
         if ((int)$hr['id'] === $id) continue;
-        $hissOpt .= '<option value="' . (int)$hr['id'] . '"' . ((int)$hr['id'] === $hissSec ? ' selected' : '') . '>' . h($hr['kod'] . ' — ' . $hr['unvan']) . '</option>';
+        $secH = ((int)$hr['id'] === $hissSec);
+        if ($secH) $hissBulundu = true;
+        $hissOpt .= '<option value="' . (int)$hr['id'] . '"' . ($secH ? ' selected' : '') . '>' . h($hr['kod'] . ' — ' . $hr['unvan']) . '</option>';
+    }
+    if (!$hissBulundu && $hissSec > 0 && $hissSec !== $id) {
+        try {
+            $stH0 = $pdo->prepare('SELECT id, kod, unvan, aktif FROM cari_kartlar WHERE id = ?');
+            $stH0->execute([$hissSec]);
+            $hr0 = $stH0->fetch(PDO::FETCH_ASSOC);
+            if ($hr0) {
+                $hEt = $hr0['kod'] . ' — ' . $hr0['unvan'] . ((int)($hr0['aktif'] ?? 1) !== 1 ? ' (Pasif)' : '');
+                $hissOpt .= '<option value="' . $hissSec . '" selected>' . h($hEt) . '</option>';
+            }
+        } catch (Throwable $e) {}
     }
 
     // Özel Grup seçili listeleri (satır ayrılmış)
@@ -245,6 +286,8 @@ function ckp_pencere_html(PDO $pdo, ?array $kart, ?array $kopya = null, string $
     <input type="hidden" name="id" value="<?= $id ?>">
     <input type="hidden" name="geri" value="cari_kartlari.php<?= $id > 0 ? '?id=' . $id : '' ?>">
     <input type="hidden" name="pasif_form" value="1">
+    <input type="hidden" name="kod_oto" value="<?= $yeni ? '1' : '0' ?>">
+    <input type="hidden" name="vtck_kaynak" value="<?= $vno !== '' ? 'vkn' : ($tckn !== '' ? 'tckn' : 'bos') ?>">
     <?php if ($seboEkHazir): ?>
     <input type="hidden" name="sebo_ek_form" value="1">
     <input type="hidden" name="sebo_ek_yeni" value="<?= ($yeni && $kopya === null) ? '1' : '0' ?>">
@@ -353,10 +396,14 @@ function ckp_pencere_html(PDO $pdo, ?array $kart, ?array $kopya = null, string $
         </div>
       </div>
 
-      <!-- Satır 7-8: Adres (2 satır) -->
+      <!-- Satır 7-8: Adres (eski çok satırlı adres varsa textarea ile satır sonları korunur) -->
       <div class="ck-al">
         <label for="ckAdres1">Adres</label>
+        <?php if (preg_match('/[\r\n]/', $adres1)): ?>
+        <textarea name="adres" id="ckAdres1" class="ck-girdi ck-adres-cok" rows="2" maxlength="500"<?= $disAttr ?>><?= h($adres1) ?></textarea>
+        <?php else: ?>
         <input type="text" name="adres" id="ckAdres1" class="ck-girdi" value="<?= h($adres1) ?>" maxlength="500"<?= $disAttr ?>>
+        <?php endif; ?>
       </div>
       <div class="ck-al"<?= $seboGizli ?>>
         <label for="ckAdres2" aria-label="Adres satır 2">&nbsp;</label>
@@ -516,7 +563,7 @@ function ckp_pencere_html(PDO $pdo, ?array $kart, ?array $kopya = null, string $
           </div>
           <div class="ck-kutu-cerceve">
             <div class="ck-blok-baslik ck-etiket-link">Risk Limiti</div>
-            <input type="text" name="sebo_risk_limiti" id="ckRisk" class="ck-girdi ck-sayi" value="<?= h(ckp_dec_tr($ek['sebo_risk_limiti'] ?? null, 2)) ?>" inputmode="decimal" aria-label="Risk Limiti"<?= $disAttr ?>>
+            <input type="text" name="sebo_risk_limiti" id="ckRisk" class="ck-girdi ck-sayi" value="<?= h(ckp_dec_tr_esnek($ek['sebo_risk_limiti'] ?? null, 2, 4)) ?>" inputmode="decimal" aria-label="Risk Limiti"<?= $disAttr ?>>
             <?php if ($krediLim !== null && (float)$krediLim['risk_limiti'] > 0): ?>
             <div class="ck-mini-not">ERP limiti: <?= h(number_format((float)$krediLim['risk_limiti'], 2, ',', '.') . ' ' . (string)$krediLim['para_birimi']) ?></div>
             <?php endif; ?>
@@ -647,33 +694,38 @@ function ckp_pencere_html(PDO $pdo, ?array $kart, ?array $kopya = null, string $
               </div>
             </div>
           </div>
+        </div>
+      </div>
 
-          <!-- Bahçe / Sera Tanımları açılır tablosu -->
-          <div class="ck-kutu-cerceve ck-bahce-panel" id="ckBahcePanel"<?= count($bahceler) > 0 ? '' : ' hidden' ?>>
-            <div class="ck-bahce-bas">
-              <strong>Bahçe / Sera Tanımları</strong>
-              <?php if ($canSave): ?><button type="button" class="btn btn-sm" data-ck-bahce-ekle>＋ Bahçe / Sera Ekle</button><?php endif; ?>
-            </div>
-            <div class="ck-bahce-sar">
-              <table class="ck-bahce-tablo" id="ckBahceTablo">
-                <thead><tr><th>Adı</th><th>Açıklama</th><th>Adet</th><th>Kilo</th><th>Fiyat</th><th>Tutar</th><th>Tarih</th><th></th></tr></thead>
-                <tbody id="ckBahceGovde">
-                  <?php foreach ($bahceler as $bs): ?>
-                  <tr>
-                    <td><input type="hidden" name="bs_sebo_ref[]" value="<?= h((string)($bs['sebo_ref'] ?? '')) ?>"><input type="text" name="bs_adi[]" class="ck-girdi" value="<?= h((string)$bs['adi']) ?>"<?= $disAttr ?>></td>
-                    <td><input type="text" name="bs_aciklama[]" class="ck-girdi" value="<?= h((string)($bs['aciklama'] ?? '')) ?>"<?= $disAttr ?>></td>
-                    <td><input type="text" name="bs_adet[]" class="ck-girdi ck-sayi" value="<?= h($bs['adet'] !== null ? (string)(int)$bs['adet'] : '') ?>" inputmode="numeric"<?= $disAttr ?>></td>
-                    <td><input type="text" name="bs_kilo[]" class="ck-girdi ck-sayi" value="<?= h(ckp_dec_tr($bs['kilo'] ?? null, 2)) ?>" inputmode="decimal"<?= $disAttr ?>></td>
-                    <td><input type="text" name="bs_fiyat[]" class="ck-girdi ck-sayi" value="<?= h(ckp_dec_tr($bs['fiyat'] ?? null, 2)) ?>" inputmode="decimal"<?= $disAttr ?>></td>
-                    <td><input type="text" name="bs_tutar[]" class="ck-girdi ck-sayi" value="<?= h(ckp_dec_tr($bs['tutar'] ?? null, 2)) ?>" inputmode="decimal"<?= $disAttr ?>></td>
-                    <td><input type="date" name="bs_tarih[]" class="ck-girdi" value="<?= h((string)($bs['tarih'] ?? '')) ?>"<?= $disAttr ?>></td>
-                    <td><?php if ($canSave): ?><button type="button" class="ck-satir-sil" data-ck-bahce-sil title="Satırı sil">✕</button><?php endif; ?></td>
-                  </tr>
-                  <?php endforeach; ?>
-                </tbody>
-              </table>
-            </div>
-          </div>
+      <!-- Bahçe / Sera Tanımları tam genişlik tablosu (sütunlar kesilmeden görünür) -->
+      <div class="ck-kutu-cerceve ck-bahce-panel" id="ckBahcePanel"<?= count($bahceler) > 0 ? '' : ' hidden' ?>>
+        <div class="ck-bahce-bas">
+          <strong>Bahçe / Sera Tanımları</strong>
+          <?php if ($canSave): ?><button type="button" class="btn btn-sm" data-ck-bahce-ekle>＋ Bahçe / Sera Ekle</button><?php endif; ?>
+        </div>
+        <div class="ck-bahce-sar">
+          <table class="ck-bahce-tablo" id="ckBahceTablo">
+            <colgroup>
+              <col class="ck-bs-col-adi"><col class="ck-bs-col-ack"><col class="ck-bs-col-adet">
+              <col class="ck-bs-col-kilo"><col class="ck-bs-col-fiy"><col class="ck-bs-col-tut">
+              <col class="ck-bs-col-tar"><col class="ck-bs-col-sil">
+            </colgroup>
+            <thead><tr><th>Adı</th><th>Açıklama</th><th>Adet</th><th>Kilo</th><th>Fiyat</th><th>Tutar</th><th>Tarih</th><th></th></tr></thead>
+            <tbody id="ckBahceGovde">
+              <?php foreach ($bahceler as $bs): ?>
+              <tr>
+                <td><input type="hidden" name="bs_sebo_ref[]" value="<?= h((string)($bs['sebo_ref'] ?? '')) ?>"><input type="text" name="bs_adi[]" class="ck-girdi" value="<?= h((string)$bs['adi']) ?>"<?= $disAttr ?>></td>
+                <td><input type="text" name="bs_aciklama[]" class="ck-girdi" value="<?= h((string)($bs['aciklama'] ?? '')) ?>"<?= $disAttr ?>></td>
+                <td><input type="text" name="bs_adet[]" class="ck-girdi ck-sayi" value="<?= h($bs['adet'] !== null ? (string)(int)$bs['adet'] : '') ?>" inputmode="numeric"<?= $disAttr ?>></td>
+                <td><input type="text" name="bs_kilo[]" class="ck-girdi ck-sayi" value="<?= h(ckp_dec_tr($bs['kilo'] ?? null, 2)) ?>" inputmode="decimal"<?= $disAttr ?>></td>
+                <td><input type="text" name="bs_fiyat[]" class="ck-girdi ck-sayi" value="<?= h(ckp_dec_tr_esnek($bs['fiyat'] ?? null, 2, 4)) ?>" inputmode="decimal"<?= $disAttr ?>></td>
+                <td><input type="text" name="bs_tutar[]" class="ck-girdi ck-sayi" value="<?= h(ckp_dec_tr_esnek($bs['tutar'] ?? null, 2, 4)) ?>" inputmode="decimal"<?= $disAttr ?>></td>
+                <td><input type="date" name="bs_tarih[]" class="ck-girdi" value="<?= h((string)($bs['tarih'] ?? '')) ?>"<?= $disAttr ?>></td>
+                <td><?php if ($canSave): ?><button type="button" class="ck-satir-sil" data-ck-bahce-sil title="Satırı sil">✕</button><?php endif; ?></td>
+              </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
         </div>
       </div>
     </section>
@@ -767,6 +819,10 @@ function ckp_pencere_html(PDO $pdo, ?array $kart, ?array $kopya = null, string $
           </div>
         </div>
         <?php if ($ekSemaHazir): ?>
+        <div class="ck-al">
+          <label for="ckTcknEk">T.C. Kimlik No</label>
+          <input type="text" name="tckn_ek" id="ckTcknEk" class="ck-girdi" value="<?= h($vno !== '' ? $tckn : '') ?>" maxlength="11" inputmode="numeric" placeholder="<?= ($vno === '' && $tckn !== '') ? 'Üst kutuda gösteriliyor' : 'İsteğe bağlı ek TCKN' ?>"<?= $disAttr ?>>
+        </div>
         <div class="ck-al" data-ck-dogum-sar<?= $tip === 'mustahsil' ? '' : ' hidden' ?>>
           <label for="ckDogum">Doğum Tarihi</label>
           <input type="date" name="dogum_tarihi" id="ckDogum" class="ck-girdi" value="<?= h($dogum) ?>"<?= $disAttr ?>>
@@ -841,7 +897,7 @@ function ckp_pencere_html(PDO $pdo, ?array $kart, ?array $kopya = null, string $
       <span class="ck-durum-kim">
         <?= $sonKulMetin !== '' ? '(' . h($sonKulMetin) . ') ' : '' ?><?= h($sonZamMetin) ?> <?= h($sonIslemMetin) ?>
       </span>
-      <span class="ck-durum-sube"><?= h($subeMetin !== '' ? $subeMetin : 'MERKEZ') ?></span>
+      <span class="ck-durum-sube"><?= h($subeMetin) ?></span>
     </div>
   </div>
 </div>

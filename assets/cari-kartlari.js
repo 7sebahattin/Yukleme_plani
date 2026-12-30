@@ -765,18 +765,21 @@
                       if (j.alanlar) {
                           var ilkHata = null;
                           Object.keys(j.alanlar).forEach(function (a) {
-                              var sel = a === 'vergi_no' || a === 'tckn' ? '[name="vtck_no"]' : '[name="' + a + '"]';
+                              var sel = a === 'vergi_no' || a === 'tckn' ? '[name="vtck_no"]'
+                                  : (a.indexOf('bs_') === 0 ? '[name="' + a + '[]"]' : '[name="' + a + '"]');
                               var el = fm.querySelector(sel);
                               if (el) { el.classList.add('ck-hatali'); if (!ilkHata) ilkHata = el; }
                           });
                           if (ilkHata) {
                               var p = ilkHata.closest('.ck-tab-panel');
                               if (p && p.hidden) sekmeAc(p.getAttribute('data-ck-panel'));
+                              if (ilkHata.closest('#ckBahcePanel') && bsPanel) bsPanel.hidden = false;
                               ilkHata.focus();
                           }
                       }
                       return;
                   }
+                  if (j.uyari) alert(j.uyari);
                   var hedef = new URL(location.href);
                   hedef.searchParams.delete('id'); hedef.searchParams.delete('yeni'); hedef.searchParams.delete('kopya'); hedef.searchParams.delete('sekme');
                   location.href = hedef.pathname + (hedef.search || '');
