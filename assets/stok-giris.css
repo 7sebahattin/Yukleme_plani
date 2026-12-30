@@ -311,6 +311,7 @@ html[data-theme="dark"] .sg-k--ref { color: #93c5fd; }
     .sg-ikili { grid-template-columns: minmax(0, 1fr); }
     .sg-ikili > .sg-al:nth-child(2) { grid-template-columns: minmax(0, 1fr); }
     .pt.pt.pt.sg-pencere .sg-girdi, .sg-k { height: auto; min-height: 40px; font-size: 16px; }
+    .sg-sekmeler > input { font-size: 16px; }
     .sg-sekmeler > label { min-height: 44px; }
     .sg-tsag { order: -1; }
     .sg-dtablo { width: 100%; }
