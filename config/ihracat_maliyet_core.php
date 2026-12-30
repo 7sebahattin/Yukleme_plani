@@ -224,13 +224,17 @@ function im_duzeltme_olustur(PDO $pdo, int $faturaRef, int $uid, bool $yeniden =
             'fiyat' => $m['fiyat'] === null ? ($miktar > 0 ? round($tutar / $miktar, 4) : 0.0) : round((float)$m['fiyat'], 4), 'tutar' => $tutar,
             'hesaplanan_fiyat' => $m['hesaplanan_fiyat'] === null ? null : round((float)$m['hesaplanan_fiyat'], 4), 'fiyat_kaynak' => 'sebo'];
     }
-    $dov = $b['dov_ref'] === null ? null : (int)$b['dov_ref'];
+    $dov = $b['dov_ref'] === null || (int)$b['dov_ref'] <= 0 ? null : (int)$b['dov_ref'];
+    if ($dov === null && $yeniden) $dov = sfh_cari_doviz($pdo, $b['cari_ref'] === null ? null : (int)$b['cari_ref']);
+    $dovKodu = trim((string)($b['dov_kodu'] ?? '')) !== '' ? trim((string)$b['dov_kodu']) : sfh_doviz_kodu($pdo, $dov);
+    $kur = $b['dov_kuru'] === null ? null : (float)$b['dov_kuru'];
+    if (($kur === null || $kur <= 0) && $dovKodu === 'TL') $kur = 1.0;
     $ekKopya = im_fatura_ek_degerleri($b);
     $pdo->beginTransaction();
     try {
         $pdo->prepare('INSERT INTO sebo_fatura_taslaklari (yukleme_ref, yukleme_hash, tarih, cari_ref, dov_ref, dov_kodu, dov_kuru, aciklama, durum, sebo_ref, created_at, created_by)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$yuklemeRef, $hash, (string)$b['tarih'], $b['cari_ref'], $dov,
-            (string)$b['dov_kodu'] !== '' ? (string)$b['dov_kodu'] : sfh_doviz_kodu($pdo, $dov), $b['dov_kuru'] === null ? null : (float)$b['dov_kuru'],
+            $dovKodu, $kur,
             mb_substr((string)($b['aciklama'] ?? ''), 0, 160), 'taslak', $yeniden ? null : $faturaRef, date('Y-m-d H:i:s'), $uid ?: null]);
         $id = (int)$pdo->lastInsertId();
         sfh_yaz_icerik($pdo, $id, $sat, $mal);

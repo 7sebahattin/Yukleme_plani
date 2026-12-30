@@ -24,11 +24,24 @@
   var form = document.getElementById('sfhForm');
   if (!form) return;
   var kurInput = form.querySelector('[data-sfh="kur"]');
+  var dovSelect = form.querySelector('select[data-sfh="doviz"]');
   var dovKodu = (function () {
+    if (dovSelect && dovSelect.value) {
+      var opt = dovSelect.options[dovSelect.selectedIndex];
+      return opt ? (opt.getAttribute('data-kod') || opt.textContent || '').trim() : '';
+    }
     var b = document.querySelector('[data-oz="tutar"]');
     var m = b ? b.textContent.trim().split(' ') : [];
     return m.length > 1 ? m[m.length - 1] : '';
   })();
+  function dovizGuncelle(kurAyarla) {
+    if (!dovSelect) return;
+    var opt = dovSelect.value ? dovSelect.options[dovSelect.selectedIndex] : null;
+    dovKodu = opt ? (opt.getAttribute('data-kod') || opt.textContent || '').trim() : '';
+    form.querySelectorAll('[data-sfh-doviz-etiket]').forEach(function (el) { el.textContent = dovKodu; });
+    if (kurAyarla && dovKodu === 'TL' && kurInput) kurInput.value = '1';
+    toplamlar();
+  }
 
   function satirlar() { return Array.prototype.slice.call(form.querySelectorAll('tr[data-satir]')); }
   function maliyetler() { return Array.prototype.slice.call(form.querySelectorAll('tr[data-maliyet]')); }
@@ -352,10 +365,12 @@
     hedef.select();
     hedef.closest('tr').scrollIntoView({ block: 'nearest' });
   });
+  if (dovSelect && dovSelect.value) dovizGuncelle(false);
   if (degisti) { maliyetler().forEach(farkYaz); eksikFiyatGuncelle(); toplamlar(); }   // geri dönen yazılanlar
 
   form.addEventListener('change', function (e) {
     if (e.target && e.target.name) kirliIsaretle();
+    if (dovSelect && e.target === dovSelect) dovizGuncelle(true);
   });
 
   form.addEventListener('input', function (e) {

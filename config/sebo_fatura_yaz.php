@@ -163,7 +163,7 @@ function sfy_kaydet_can(PDO $pdo, array $b): bool
 }
 
 /** Kayıtlı taslak SEBO'ya şu an neden yazılamaz? null = yazılabilir. */
-function sfy_engel(PDO $pdo, array $t, int $uid): ?string
+function sfy_engel(PDO $pdo, array $t, int $uid, bool $maliyetFarkOnay = false): ?string
 {
     try {
         $kul = sfy_yazan($pdo, $uid);
@@ -176,18 +176,21 @@ function sfy_engel(PDO $pdo, array $t, int $uid): ?string
     if ($ftr > 0 && ($g = sfy_gitmeyenler($pdo, $t['taslak']))) {
         return implode(', ', $g) . ' buradan SEBO\'ya yazılamıyor. Bu ' . (count($g) > 1 ? 'alanları' : 'alanı') . ' SEBO\'da değiştirin, burada eski hâline getirip yeniden kaydedin.';
     }
+    if (!$maliyetFarkOnay && ($mf = sfy_taslak_iptal_maliyet_farki($pdo, $t)) !== null) {
+        return 'Maliyet silinen faturadakiyle aynı değil: ' . sebo_fatura_para($mf['eski']) . ' yerine ' . sebo_fatura_para($mf['yeni']) . '. Maliyeti düzeltin ya da "Bu maliyetle kes" onayını işaretleyip kaydedin.';
+    }
     return null;
 }
 
 /** Taslak kaydedildikten sonra: yazılabiliyorsa SEBO kuyruğuna koyar. Kayıt her durumda bizde durur. @return array{0:string,1:string} flash tipi + mesaj */
-function sfy_kaydedince(PDO $pdo, int $taslakId, int $uid): array
+function sfy_kaydedince(PDO $pdo, int $taslakId, int $uid, bool $maliyetFarkOnay = false): array
 {
     try {
         $t = sfh_taslak_getir($pdo, $taslakId);
         if ($t === null || !sfy_kaydet_can($pdo, $t['taslak'])) return ['success', 'Kaydedildi. SEBO\'ya yazma kapalı ya da yetkiniz yok; fatura yalnız burada duruyor.'];
-        $neden = sfy_engel($pdo, $t, $uid);
+        $neden = sfy_engel($pdo, $t, $uid, $maliyetFarkOnay);
         if ($neden === null) {
-            sfy_gonder($pdo, $taslakId, $uid);
+            sfy_gonder($pdo, $taslakId, $uid, $maliyetFarkOnay);
             $g = (int)($t['taslak']['sebo_ref'] ?? 0) > 0 ? [] : sfy_gitmeyenler($pdo, $t['taslak']);
             return ['success', 'Kaydedildi.' . ($g ? ' ' . implode(', ', $g) . ' SEBO\'ya gitmez; orada elle yazın.' : '')];
         }
@@ -202,10 +205,15 @@ function sfy_kaydedince(PDO $pdo, int $taslakId, int $uid): array
 }
 
 /** Taslağı SEBO'ya yazılmak üzere kuyruğa koyar. @throws InvalidArgumentException */
-function sfy_gonder(PDO $pdo, int $taslakId, int $uid): void
+function sfy_gonder(PDO $pdo, int $taslakId, int $uid, bool $maliyetFarkOnay = false): void
 {
     $kul = sfy_yazan($pdo, $uid);
     sfy_toparla($pdo, $taslakId);
+    $t = sfh_taslak_getir($pdo, $taslakId);
+    $mf = $t !== null ? sfy_taslak_iptal_maliyet_farki($pdo, $t) : null;
+    if ($mf !== null && !$maliyetFarkOnay) {
+        throw new InvalidArgumentException('Maliyet silinen faturadakiyle aynı değil: ' . sebo_fatura_para($mf['eski']) . ' yerine ' . sebo_fatura_para($mf['yeni']) . '.');
+    }
     $yuk = sfy_yuk($pdo, $taslakId, $kul);
     stok_tx($pdo, static function () use ($pdo, $taslakId, $yuk, $uid): void {
         if (sfy_bekliyor($pdo, (int)$yuk['hedef_ref'])) throw new InvalidArgumentException('Bu faturanın önceki işlemi henüz tamamlanmadı; birkaç saniye sonra yeniden deneyin.');
@@ -214,6 +222,14 @@ function sfy_gonder(PDO $pdo, int $taslakId, int $uid): void
         $st->execute([date('Y-m-d H:i:s'), $uid ?: null, $taslakId]);
         if ($st->rowCount() !== 1) throw new InvalidArgumentException('Taslak bu arada değişti; sayfayı yenileyin.');
     });
+    if ($mf !== null && $maliyetFarkOnay && function_exists('audit_log_event')) {
+        audit_log_event('update', SFH_AUDIT, $taslakId, null, [
+            'islem' => 'maliyet_fark_onay',
+            'fatura_ref' => $mf['fatura_ref'],
+            'eski_maliyet' => $mf['eski'],
+            'yeni_maliyet' => $mf['yeni'],
+        ]);
+    }
 }
 
 /** SEBO'daki faturayı iptal etmek üzere kuyruğa koyar. @throws InvalidArgumentException */
@@ -365,12 +381,28 @@ function sfy_iptal_yuklemesi(PDO $pdo, array $b): int
     return (int)$bos[0]['sebo_ref'];
 }
 
-/** Satırları silinmiş iptal faturadan taslak: miktar ve maliyet yüklemeden, başlık ve satış tutarı faturadan. @return int taslak id */
+/** Satırları silinmiş iptal faturadan taslak: miktar ve maliyet yüklemeden, başlık (döviz dahil) ve satış tutarı faturadan. @return int taslak id */
 function sfy_iptalden_kur(PDO $pdo, array $b, int $yukleme, int $uid): int
 {
     $id = sfh_taslak_olustur($pdo, $yukleme, $uid);
     $t = sfh_taslak_getir($pdo, $id);
     $sat = $t['satirlar'];
+    // Döviz önce iptal edilen faturanın başlığından, orada yoksa yükleme / carinin SEBO dövizinden (sfh_taslak_olustur'un bulduğu); bilinmiyorsa boş kalır.
+    $fDov = (int)($b['dov_ref'] ?? 0);
+    $tDov = (int)($t['taslak']['dov_ref'] ?? 0);
+    $dovRef = $fDov > 0 ? $fDov : ($tDov > 0 ? $tDov : null);
+    if ($dovRef === null) {
+        $dovKodu = '';
+    } elseif ($fDov === $dovRef && trim((string)($b['dov_kodu'] ?? '')) !== '') {
+        $dovKodu = trim((string)$b['dov_kodu']);
+    } elseif ($tDov === $dovRef && trim((string)($t['taslak']['dov_kodu'] ?? '')) !== '') {
+        $dovKodu = trim((string)$t['taslak']['dov_kodu']);
+    } else {
+        $dovKodu = sfh_doviz_kodu($pdo, $dovRef);
+    }
+    $kur = $b['dov_kuru'] === null ? null : (float)$b['dov_kuru'];
+    if (($kur === null || $kur <= 0) && $dovKodu === 'TL') $kur = 1.0;
+
     if (count($sat) === 1) {   // tek satırda fire ve satış fiyatı başlıktan kesin çıkar; çok satırda son satış fiyatları önerilir
         $s = &$sat[0];
         $s['fire'] = min(round((float)($b['fire'] ?? 0), 4), (float)$s['safi']);
@@ -381,16 +413,79 @@ function sfy_iptalden_kur(PDO $pdo, array $b, int $yukleme, int $uid): int
             $s['fiyat_kaynak'] = 'sebo';
         }
         unset($s);
+    } elseif ($dovRef !== null && $dovRef !== $tDov) {
+        $satis = sfh_son_satis_fiyatlari($pdo, $b['cari_ref'] === null ? null : (int)$b['cari_ref'], $dovRef, array_column($sat, 'stok_ref'));
+        foreach ($sat as &$s) {
+            if ($s['fiyat'] !== null) continue;
+            $f = $satis[(int)$s['stok_ref'] . '|' . (int)$s['ambalaj_ref']] ?? $satis[(int)$s['stok_ref'] . '|*'] ?? null;
+            if ($f === null) continue;
+            $s['fiyat'] = round($f, 4);
+            $s['tutar'] = sfh_tutar((float)$s['net'], $s['fiyat']);
+            $s['fiyat_kaynak'] = 'son';
+        }
+        unset($s);
     }
     $ek = im_fatura_ek_degerleri($b);
-    db_tx($pdo, static function (PDO $pdo) use ($id, $b, $t, $sat, $ek, $uid): void {
-        $pdo->prepare('UPDATE sebo_fatura_taslaklari SET tarih = ?, dov_kuru = ?, aciklama = ?, updated_at = ?, updated_by = ? WHERE id = ?')
-            ->execute([(string)$b['tarih'], $b['dov_kuru'] === null ? null : (float)$b['dov_kuru'], mb_substr((string)($b['aciklama'] ?? ''), 0, 160), date('Y-m-d H:i:s'), $uid ?: null, $id]);
+    db_tx($pdo, static function (PDO $pdo) use ($id, $b, $dovRef, $dovKodu, $kur, $t, $sat, $ek, $uid): void {
+        $pdo->prepare('UPDATE sebo_fatura_taslaklari SET tarih = ?, dov_ref = ?, dov_kodu = ?, dov_kuru = ?, aciklama = ?, updated_at = ?, updated_by = ? WHERE id = ?')
+            ->execute([(string)$b['tarih'], $dovRef, $dovKodu, $kur, mb_substr((string)($b['aciklama'] ?? ''), 0, 160), date('Y-m-d H:i:s'), $uid ?: null, $id]);
         sfh_guncelle_icerik($pdo, $id, $sat, $t['maliyet']);
         if (sebo_taslak_ek_hazir($pdo)) sfh_ek_yaz($pdo, $id, array_intersect_key($ek, SFH_EK_ALANLAR));
         sfh_ek2_yaz($pdo, $id, array_intersect_key($ek, SFH_EK2_ALANLAR));
     });
     return $id;
+}
+
+/**
+ * Bu yeni fatura taslağının araç yüklemesi için iptal edilmiş (henüz yerine yenisi kesilmemiş) bir fatura varsa
+ * ve maliyeti taslağın mevcut maliyetinden farklıysa farkı döndürür; yoksa null.
+ * Sayfa yenilenince de veritabanından hesaplandığı için uyarı fark kapanana dek kalır (yeni kolon gerektirmez).
+ * @return array{fatura_ref:int,belge_no:string,eski:float,yeni:float}|null
+ */
+function sfy_taslak_iptal_maliyet_farki(PDO $pdo, array $t): ?array
+{
+    $b = $t['taslak'] ?? [];
+    if ((int)($b['sebo_ref'] ?? 0) > 0 || (string)($b['durum'] ?? '') !== 'taslak') return null;
+    if (count($t['yuklemeler'] ?? []) !== 1) return null;
+    $ykRef = (int)($b['yukleme_ref'] ?? 0);
+    if ($ykRef <= 0) return null;
+
+    $st = $pdo->prepare('SELECT f.* FROM sebo_ihracat_fatura_detaylari d
+        JOIN sebo_ihracat_faturalari f ON f.sebo_ref = d.belge_ref
+        WHERE d.yukleme_ref = ? AND f.silindi = 0 AND f.iptal = 1
+        ORDER BY f.tarih DESC, f.sebo_ref DESC LIMIT 1');
+    $st->execute([$ykRef]);
+    $iptalF = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+
+    if ($iptalF === null) {
+        $yk = sfh_yukleme_oku($pdo, $ykRef)['baslik'] ?? null;
+        if ($yk !== null && (int)($yk['ftr_ref'] ?? 0) > 0) {
+            $st = $pdo->prepare('SELECT * FROM sebo_ihracat_faturalari WHERE sebo_ref = ? AND silindi = 0 AND iptal = 1 LIMIT 1');
+            $st->execute([(int)$yk['ftr_ref']]);
+            $iptalF = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+        }
+        if ($iptalF === null && $yk !== null && (float)($yk['safi'] ?? 0) > 0) {
+            $yt = strtotime((string)$yk['tarih']);
+            $st = $pdo->prepare('SELECT * FROM sebo_ihracat_faturalari WHERE silindi = 0 AND iptal = 1 AND cari_ref = ? AND tarih BETWEEN ? AND ?
+                AND ABS(COALESCE(palet, 0) - ?) < 0.001 AND ABS(COALESCE(adet, 0) - ?) < 0.001 AND ABS(COALESCE(safi, 0) - ?) < 0.001
+                ORDER BY tarih DESC, sebo_ref DESC LIMIT 1');
+            $st->execute([(int)$yk['cari_ref'], date('Y-m-d', strtotime('-30 days', $yt)), date('Y-m-d', strtotime('+120 days', $yt)),
+                (float)$yk['palet'], (float)$yk['adet'], (float)$yk['safi']]);
+            $iptalF = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+        }
+    }
+    if ($iptalF === null) return null;
+    if (sfy_yerine_gecen($pdo, (int)$iptalF['sebo_ref']) !== null) return null;
+    $eski = round((float)($iptalF['maliyet_tutar'] ?? 0), 2);
+    if ($eski <= 0.0) return null;
+    $yeni = round(array_sum(array_map(static fn(array $m): float => (float)($m['tutar'] ?? 0), $t['maliyet'] ?? [])), 2);
+    if (abs($eski - $yeni) < 0.01) return null;
+    return [
+        'fatura_ref' => (int)$iptalF['sebo_ref'],
+        'belge_no'   => trim((string)($iptalF['belge_no'] ?? '')),
+        'eski'       => $eski,
+        'yeni'       => $yeni,
+    ];
 }
 
 /** Taslağın iptal edilen faturadan farkları, okunur: "satış tutarı 1.500,00 yerine 1.400,00". Boş = birebir. @return list<string> */
