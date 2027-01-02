@@ -1,6 +1,6 @@
 ---
 name: kasa-modulu
-description: Kasa modülü (kasa_fisleri/kasa_tanimlari/kasa_kaydet/kasa_cikti.php, config/kasa_core.php + kasa_ui.php, assets/kasa.js/css): nakit kasa + banka hesabı (tip=banka kasa kartı), INSERT-only kasa defteri, tahsilat/tediye/gelir/gider/açılış/virman, cari bağı, yetersiz bakiye, tevsik uyarısı, kasa defteri yazdır + xlsx/csv, şema kartı, testler. kasa_* dosyalarına dokunurken kullan.
+description: Kasa modülü (kasa_fisleri/kasa_tanimlari/kasa_kaydet/kasa_cikti.php, config/kasa_core.php + kasa_ui.php + kasa_fis_*.php, assets/kasa.js/css + kasa-fisleri.js/css): nakit kasa + banka hesabı (tip=banka kasa kartı), INSERT-only kasa defteri, tahsilat/tediye/gelir/gider/açılış/virman, cari bağı, yetersiz bakiye, tevsik uyarısı, kasa defteri yazdır + xlsx/csv, şema kartı, testler. kasa_* dosyalarına dokunurken kullan.
 ---
 
 # Kasa (kasa_*)
@@ -13,6 +13,19 @@ description: Kasa modülü (kasa_fisleri/kasa_tanimlari/kasa_kaydet/kasa_cikti.p
 - `kasa_kaydet.php` `hareket_ekle` sonrası `sebo_sg_sonra`, `hareket_iptal` önce `sebo_sg_iptal` (null dönerse `kasa_hareket_iptal`). Eski sürümün iptal nedeni `STOK_FIS_ESKI_SURUM`.
 - Canlı liste: `kasa_fisleri.php?parca=canli&iz=` (`kasa_canli`, değişmediyse 204), yalnız eşitleme açıkken (`data-canli`); 5 sn'de bir, modal açık ya da alan odaktayken atlanır. `kasa.js` fetch sayısı 4 (gate smoke).
 - Test: `php scripts/sebo_kasa_fis_e2e_smoke.php` · kopya testi `sebo_gonderim_kopya_testi.php` 14. bölüm.
+
+## Kasa Fişleri ekranı (v783, SEBO düzeni)
+Bu bölüm aşağıdaki eski "sol kasalar + sağ liste" anlatımının `kasa_fisleri.php` kısmının YERİNE geçer; `kasa_tanimlari.php`, `kasa_kaydet.php` ve çekirdek kuralları aynen geçerlidir.
+- **Dosyalar:** `kasa_fis_liste` (`kfl_*`: 23 sütun, süzgeç, satırlar, özet, çıktı, ikinci Sil) · `kasa_fis_pencere` (`kfp_*`: Kasa Fişi / Virman / Özetler / Ekstre, yalnız HTML) · `kasa_fis_sema` (`kf_ek_*`: yan tablo) · `assets/kasa-fisleri.{js,css}` (kök `#kfPage`, önek `kf-`). Düzen Palet Fişleri'nin: mavi üst çubuk + TEK tam genişlik liste, kayıt pencerede. Solda liste sağda detay YAPMA (sahip kararı).
+- **Adresler:** `?kasa=ID` (0 = tüm kasalar) `&bas=&belge=` · `?id=ID` (pencere açık gelir) · `?yeni=1` · `?parca=pencere&tur=fis|virman|ozet|ekstre` · `?parca=canli` · `?cikti=yazdir|xlsx|ozet`. Varsayılan: ilk aktif kasa, son 30 gün.
+- **Sütun sırası SEBO'nunkidir** (`kfl_kolonlar`); `x` gizli ve karşılığı bilinmiyor, değer UYDURMA. `M!`, `İlgi`, `İ.Ref`, `MuhFişNo` aynada yok, köprü adımına kadar BOŞ kalır. Etiket "Ref"tir.
+- **Yan tablo `kasa_hareket_ek`:** yalnız migrate.php › "Kasa Fişi Ek Alanları" (`kasa-fis-ek`, `ne=kasa_fis_ek`). Kart çalışmadan sayfa açılır, fiş kaydedilir; yalnız ek alanlar ve ikinci Sil kapalıdır. Açıklama-2 kendi alanına yazılır, eski `evrak_no` SİLİNMEZ. Ek satır virmanda kaynak bacağa bağlıdır (`kf_ek_sahibi`); düzeltmede yeni sürüme taşınır (`kf_ek_tasi`).
+- **Tür kısıtı (`kfl_tur_engeli`, sunucuda):** SEBO'da eşi olan kasada yalnız Tahsilat / Tediye / Virman. Gelir / Gider / Açılış yalnız eşi olmayan kasada; eski kayıtlar listede kalır ve açılır.
+- **Düzeltme:** `kasa_hareket_duzelt` Tahsilat↔Tediye ve Gelir↔Gider değişimine izin verir, belge no AYNI kalır. Eski sürümler listede çıkmaz, pencerede "Önceki hâlleri"ndedir.
+- **Sil iki adımlıdır (SEBO gibi):** ilki iptal eder (satır kırmızı kalır), ikincisi yalnız İptal + muhasebeleşmemiş + başka belgeye bağlı olmayan fişi listeden kaldırır (`silindi_at`; satır DB'den SİLİNMEZ). SEBO'da eşi olan fişte ikinci Sil, köprü bunu yapana kadar "bekliyor" der, silinmiş GÖSTERME.
+- **SEBO toplamı:** `ETKISIZ=1` satır yalnız `BELGE_TIPI='KV'` ise sayılır (`SEBO_KASA_ETKIN_SQL`). Tüm kasalar toplamında virman iki kez sayılmaz.
+- **Eşitleme özeti `sebo_kf_icerik`:** yeni alan eklersen eski özetleri DEĞİŞTİRME; değişirse bütün eski fişler iptal edilip yeniden açılır. `kasa_fisleri_smoke` iki kez eşitleyip bunu denetler.
+- Köprüde bekleyen: Özel Kodu ve ikinci Sil'in SEBO'ya yazılması, aynaya `ilgi_bt` / `ilgi_ref` / `mh_fis_ref`. SEBO penceresindeki "Virman" kutusu doğrulanmadığı için KONMADI.
 
 ## Kapsam
 - **Sayfalar (kök, hepsi GET-only):** `kasa_fisleri` (sol: kasa kartları + pb bazında genel özet; sağ: hareket listesi). GET: `?kasa=ID` (yoksa tüm kasalar) · `?id=N` hareket detayı · `?ara= &tur= &durum=gecerli|iptal|tumu (varsayılan gecerli) &donem=tumu|bugun|30g|bu_ay|gecen_ay|ozel (&bas &bit) &sayfa=` · `?parca=detay&id=N` kısmi yanıt (`kasa_parca()`, render_header'dan ÖNCE). Yürüyen bakiye sütunu yalnız tek kasa + `durum=gecerli` + tür/ara/cari süzgeci YOKKEN. `kasa_tanimlari`: `?sekme=kasa|gelir|gider` (+ `?yeni=1` yeni kasa modalı).
@@ -68,7 +81,7 @@ description: Kasa modülü (kasa_fisleri/kasa_tanimlari/kasa_kaydet/kasa_cikti.p
 ## Test
 ```
 php scripts/kasa_core_smoke.php && php scripts/kasa_gate_static_smoke.php && php scripts/kasa_ui_smoke.php
-php scripts/nav_muhasebe_static_smoke.php && php scripts/migrate_panel_smoke.php
+php scripts/kasa_fisleri_smoke.php && php scripts/nav_muhasebe_static_smoke.php && php scripts/migrate_panel_smoke.php
 NODE_PATH=/opt/node-tools/node_modules node scripts/kasa_ui_smoke.js        # tarayıcı uçtan uca (1366 / 820 / 390; Playwright yoksa ATLANIR)
 KASA_SHOT=<klasör> NODE_PATH=/opt/node-tools/node_modules node scripts/kasa_ui_smoke.js   # ekran görüntüleri
 php scripts/kasa_ui_render.php fisler kasa=1 > _test_kasa.html               # tek sayfa (fisler|tanimlar|cikti; --sema / --bos / --ornek / --yonetici-degil)

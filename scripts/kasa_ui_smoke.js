@@ -1,13 +1,13 @@
 // =========================================================
-// scripts/kasa_ui_smoke.js — "Kasa" TARAYICI uçtan uca testi (gerçek PHP + gerçek assets/kasa.js)
+// scripts/kasa_ui_smoke.js — "Kasa" TARAYICI uçtan uca testi (gerçek PHP + gerçek assets/kasa-fisleri.js ve assets/kasa.js)
 //   NODE_PATH=/opt/node-tools/node_modules node scripts/kasa_ui_smoke.js   → çıkış 0 = geçti (Playwright yoksa ATLANIR)
-//   KASA_SHOT=<klasör>   → ekran görüntüleri (pc_liste.png, pc_form.png, mobil_liste.png, mobil_form.png, tanimlar_pc.png …; repoya konmaz)
+//   KASA_SHOT=<klasör>   → ekran görüntüleri (kasa_pc_liste.png, kasa_pc_fis.png, kasa_mobil_liste.png, kasa_koyu_liste.png …; repoya konmaz); FATURA_SHOT verilirse oraya (CI)
 //
 // Sahte yanıt YOK: scripts/_kasa_e2e_sunucu.js her isteği scripts/_kasa_istek.php alt süreciyle GERÇEK kasa_*.php sayfalarında çalıştırır
 // (gerçek config/helpers.php kabuğu + kasa_core + kasa_ui) ve assets/'i diskten sunar. Durum dosya SQLite'ta kalıcıdır; DB gerçeği
 // scripts/kasa_ui_e2e_say.php ile okunur. Canlı DB'ye / migrasyona HİÇ dokunulmaz.
-// Bölümler: 1 masaüstü 1366 (tek ekran, liste) · 2 uçtan uca (kasa kartı ekle → tahsilat (cari bağlı) → gider → virman → yetersiz bakiye "Yine de kaydet" → iptal) ·
-//           3 tanımlar 1366 · 4 tablet 820 · 5 mobil 390 (kartlar, alt çubuk, ≥44px, ≥16px, modal kaydırma) · 6 şema yok / hiç kasa yok.
+// Bölümler: 1 masaüstü 1366 (tam genişlikte tek liste, 23 sütun, klavye, Bul, süzgeç) · 2 uçtan uca (F2 tahsilat → yön değişikliği → gider → virman → özet/ekstre →
+//           yetersiz bakiye → iki adımlı Sil → koyu tema) · 3 tanımlar 1366 · 4 tablet 820 · 5 mobil 390 (≥44px, ≥16px, dört pencere) · 6 şema yok / hiç kasa yok · 7 denetim.
 // =========================================================
 'use strict';
 const { execFileSync } = require('child_process');
@@ -21,7 +21,7 @@ catch (e) {
 const ROOT = path.resolve(__dirname, '..');
 const { baslat } = require('./_kasa_e2e_sunucu.js');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'kasa_ui_'));
-const SHOT = process.env.KASA_SHOT || '';
+const SHOT = process.env.KASA_SHOT || process.env.FATURA_SHOT || '';   // FATURA_SHOT: CI'daki ortak resim klasörü
 let fail = 0, n = 0, dbNo = 0;
 let sonAd = '';
 const ok = (ad, k, ip) => { n++; sonAd = ad.slice(0, 70); if (!k) fail++; console.log(ad.padEnd(100) + (k ? 'OK' : '*** FAIL' + (ip !== undefined ? '\n    → ' + ip : ''))); };
@@ -61,7 +61,7 @@ async function yenilenmeBekle(p, n0) {
   await bekle(250);
 }
 async function modalAcik(p, id) { const r = await kisaBekle(p, i => { const m = document.getElementById(i); return m && !m.hidden && m.getBoundingClientRect().height > 50; }, id, 3000); await bekle(450); return r; }   // açılış animasyonu 220ms
-const shot = async (p, ad) => { if (SHOT) { fs.mkdirSync(SHOT, { recursive: true }); await p.screenshot({ path: path.join(SHOT, ad + '.png') }); } };
+const shot = async (p, ad) => { if (SHOT) { fs.mkdirSync(SHOT, { recursive: true }); await p.screenshot({ path: path.join(SHOT, (/^kasa_/.test(ad) ? ad : 'kasa_' + ad) + '.png') }); } };
 const toastMetin = p => metin(p, '.ks-toast:not([hidden])');
 const kucukHedef = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k + ' a, ' + k + ' button, ' + k + ' select, ' + k + ' input:not([type=hidden]):not([type=checkbox])')]
   .filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[hidden]') && !e.closest('.pm-overlay[hidden]') && !e.closest('.ks-kasa-liste') && !e.closest('.ks-tablo') && !e.closest('.ks-sekmeler'))
@@ -98,163 +98,141 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     const KID = Object.keys(D0.kasalar).find(i => D0.kasalar[i].ad === 'MERKEZ KASA');
     const BID = Object.keys(D0.kasalar).find(i => D0.kasalar[i].ad === 'ÖRNEK BANKA TL');
     const DID = Object.keys(D0.kasalar).find(i => D0.kasalar[i].ad === 'DÖVİZ KASASI');
+    const SATIR = '#kfGovde tr[data-id]';
     const p = await sayfa(browser, S1, { width: 1366, height: 800 });
     await git(p, 'kasa_fisleri.php?kasa=' + KID);
-    ok('sayfa açıldı: başlık Kasa Fişleri, kasa başlığı MERKEZ KASA', /Kasa Fişleri/.test(await p.title()) && (await metin(p, '.ks-unvan')) === 'MERKEZ KASA');
-    ok('sidebar görünür; topbar + bottomnav gizli', await goster(p, 'aside.desktop-sidebar') && !(await goster(p, '.bottomnav')));
-    const tek = await p.evaluate(() => {
-      const L = document.getElementById('ksSol').getBoundingClientRect(), D = document.querySelector('.ks-sag').getBoundingClientRect(), ul = document.getElementById('ksKasaListe');
-      return { sayfaKayar: document.documentElement.scrollHeight - document.documentElement.clientHeight, yanyana: L.right <= D.left + 1 && Math.abs(L.top - D.top) < 4, solW: Math.round(L.width), sagW: Math.round(D.width), altVh: Math.round(D.bottom) <= innerHeight, listeKayar: getComputedStyle(ul).overflowY };
+    ok('sayfa açıldı: başlık Kasa Fişleri, seçili kasa MERKEZ KASA', /Kasa Fişleri/.test(await p.title()) && (await p.$eval('#kfKasa', e => e.selectedOptions[0].textContent)) === 'MERKEZ KASA');
+    ok('sidebar görünür; bottomnav gizli', await goster(p, 'aside.desktop-sidebar') && !(await goster(p, '.bottomnav')));
+    const duzen = await p.evaluate(() => {
+      const k = document.querySelector('.kf-page').getBoundingClientRect(), t = document.querySelector('.kf-top').getBoundingClientRect(), l = document.querySelector('.kf-table-wrap').getBoundingClientRect(), a = document.querySelector('.kf-foot').getBoundingClientRect();
+      return { sayfaKayar: document.documentElement.scrollHeight - document.documentElement.clientHeight, tamGenis: Math.abs(l.width - k.width) < 24, altta: l.top >= t.bottom - 1, ayakEkranda: a.bottom <= innerHeight + 1, listeKayar: getComputedStyle(document.querySelector('.kf-table-wrap')).overflowX };
     });
-    ok('TEK EKRAN: sayfa kaydırılmaz, kasalar + liste yan yana, ikisi de ekranda', tek.sayfaKayar <= 2 && tek.yanyana && tek.altVh, JSON.stringify(tek));
-    ok('sol sütun 260–330px, sağ panel ≥ 700px; kasa listesi kendi içinde kayar', tek.solW >= 260 && tek.solW <= 331 && tek.sagW >= 700 && tek.listeKayar === 'auto', JSON.stringify(tek));
+    ok('TEK LİSTE: üst çubuk, altında tam genişlikte liste, ayak çubuğu ekranda; yanında detay paneli yok', duzen.sayfaKayar <= 2 && duzen.tamGenis && duzen.altta && duzen.ayakEkranda && /auto|scroll/.test(duzen.listeKayar) && !(await goster(p, '.ks-sag')), JSON.stringify(duzen));
     ok('yatay taşma yok', (await tasma(p)) <= 0);
-    ok('bakiye: Merkez Kasa 81.325,50 ₺ (başlıkta ve sol listede)', /81\.325,50/.test(await metin(p, '.ks-bakiye-deger')) && /81\.325,50/.test(await metin(p, '#ksKasaListe a[data-id="' + KID + '"]')));
-    ok('sol: 3 kasa + Tüm kasalar (Şube Kasası depo dışı gizli); genel özet TRY ve USD AYRI kutular', (await gorunurSay(p, '#ksKasaListe a.ks-kasa')) === 4 && (await gorunurSay(p, '.ks-genel-kutu')) === 2);
-    ok('tablo görünür (≥768), 6 geçerli satır (iptalli yok), mobil kartlar gizli', (await gorunurSay(p, '.ks-tablo tbody tr')) === 6 && (await gorunurSay(p, '.ks-hk')) === 0, String(await gorunurSay(p, '.ks-tablo tbody tr')));
-    ok('liste alanı kendi içinde kayar; mobil alt çubuk gizli', await p.$eval('.ks-liste-govde', e => /auto|scroll/.test(getComputedStyle(e).overflowY)) && !(await goster(p, '.ks-eylem-bar')));
-    ok('yürüyen bakiye sütunu: ilk satırın bakiyesi = kasa bakiyesi', /81\.325,50/.test(await metin(p, '.ks-tablo tbody tr:first-child td:last-child')));
-    await shot(p, 'pc_liste');
-    await p.click('#ksKasaListe a[data-id="0"]');
-    await p.waitForLoadState('load');
-    ok('Tüm kasalar: Kasa sütunu görünür, bakiye sütunu yok, taşma yok', (await gorunurSay(p, '.ks-tablo thead th')) === 6 && (await tasma(p)) <= 0);
-    await shot(p, 'pc_tum_kasalar');
+    const KOLON = ['Tarih', 'Belge No', 'Kodu', 'Ünvanı', 'İşlem Tipi', 'Giren', 'Çıkan', 'Açıklama', 'Özel Kodu', 'Cari Tipi', 'Hareket Tipi', 'M!', 'BT', 'Ref', 'İlgi', 'İ.Ref', 'T.Ç. Ref', 'MuhFişNo', 'Şube', 'x', 'İşlem', 'Kullanıcı', 'İ.Zamanı'];
+    const basliklar = await p.$$eval('#kfListe thead th', l => l.map(e => e.textContent.trim()));
+    ok('23 sütun SEBO sırasında; yalnız x gizli', JSON.stringify(basliklar) === JSON.stringify(KOLON) && (await gorunurSay(p, '#kfListe thead th')) === 22, JSON.stringify(basliklar));
+    ok('6 geçerli + 1 iptalli satır; iptalli satır işaretli', (await gorunurSay(p, SATIR)) === 7 && (await gorunurSay(p, '#kfGovde tr.kf-satir--iptal')) === 1, String(await gorunurSay(p, SATIR)));
+    await shot(p, 'kasa_pc_liste');
+    await p.keyboard.press('ArrowDown');
+    ok('aşağı ok ikinci satırı seçer', await p.$eval(SATIR + ':nth-child(2)', e => e.classList.contains('kf-row-selected')));
+    await p.keyboard.press('ArrowRight'); await p.keyboard.press(' ');
+    ok('boşluk: Bul penceresi seçili sütunla (Belge No) açılır', await goster(p, '#kfBulDialog') && (await p.inputValue('#kfBulKolon')) === 'belge_no');
+    await p.fill('#kfBulMetin', 'kvr'); await p.keyboard.press('Enter');
+    ok('Bul: yalnız virman kalır, süzgeç çipi görünür', (await gorunurSay(p, SATIR)) === 1 && await goster(p, '#kfCipler button'));
+    await p.click('#kfCipler button');
+    ok('çip kaldırılınca bütün satırlar döner', (await gorunurSay(p, SATIR)) === 7);
+    await p.selectOption('#kfKasa', '0'); await p.waitForLoadState('load'); await bekle(300);
+    ok('-TÜM KASALAR-: adres kasa=0, bütün kasaların fişleri', /kasa=0/.test(p.url()) && (await gorunurSay(p, SATIR)) > 7 && (await tasma(p)) <= 0);
     await git(p, 'kasa_fisleri.php?kasa=' + KID);
-
-    // süzgeç
-    await p.selectOption('select[name="tur"]', 'gider');
-    await p.waitForLoadState('load'); await bekle(300);
-    ok('tür=gider süzgeci (otomatik gönder): yalnız gider; URL ?tur=gider', /tur=gider/.test(p.url()) && (await gorunurSay(p, '.ks-tablo tbody tr')) === 1);
-    await p.click('.ks-cip:has-text("İptal")');
-    await p.waitForLoadState('load');
-    await git(p, 'kasa_fisleri.php?kasa=' + KID + '&durum=iptal');
-    ok('durum=iptal: yalnız iptalli hareket (Hatalı giriş), İPTAL rozeti', (await gorunurSay(p, '.ks-tablo tbody tr')) === 1 && /İPTAL/.test(await metin(p, '.ks-tablo tbody tr')));
-    ok('iptal sekmesi özeti süzgeçle tutarlı: "İptal edilen" etiketi, çıkış 10,00 (geçerli toplam DEĞİL), Net yok', /İptal edilen/.test(await metin(p, '#ksOzet')) && /10,00/.test(await metin(p, '#ksOzet')) && !/Net/.test(await metin(p, '#ksOzet')) && !/81\.325/.test(await metin(p, '#ksOzet')), await metin(p, '#ksOzet'));
-    await git(p, 'kasa_fisleri.php?kasa=' + KID + '&durum=tumu');
-    ok('tümü sekmesi özeti: etiket "Geçerli hareketler" (iptaller toplanmaz bilgisi)', /Geçerli hareketler/.test(await metin(p, '#ksOzet')), await metin(p, '#ksOzet'));
-    await git(p, 'kasa_fisleri.php?kasa=' + KID);
-    await p.keyboard.press('/');
-    ok('"/" kısayolu aramaya odaklar', await p.evaluate(() => document.activeElement && document.activeElement.id === 'ksArama'));
+    await p.fill('#kfBelge', 'KVR'); await p.click('.kf-tb-getir'); await p.waitForLoadState('load'); await bekle(200);
+    ok('Belge No + Getir: tek satır', /belge=KVR/.test(p.url()) && (await gorunurSay(p, SATIR)) === 1);
 
     // ───────────────────────────── 2. UÇTAN UCA (PC)
-    console.log('\n=== 2. Uçtan uca (1366): tahsilat (cari bağlı) → gider → virman → yetersiz bakiye → iptal ===');
-    // 2a. tahsilat
-    await p.click('.ks-eylemler [data-ks-form="cari_tahsilat"]');
-    ok('Tahsilat → form modalı açılır, başlık "Cari Tahsilat", kasa = seçili kasa, cari alanı görünür, kalem/virman alanları gizli', await modalAcik(p, 'ksModalForm') && (await metin(p, '#ksFormBaslik')) === 'Cari Tahsilat'
-      && (await p.inputValue('#ksForm [name="kasa_id"]')) === KID && await goster(p, '#ksForm [name="cari_ara"]') && !(await goster(p, '#ksForm [name="kalem_id"]')) && !(await goster(p, '#ksForm [name="kaynak_kasa_id"]')));
-    const dlg = await p.$eval('#ksModalForm .pm-dialog', e => { const r = e.getBoundingClientRect(); return { z: +getComputedStyle(e.closest('.pm-overlay')).zIndex, ust: r.top >= 0, alt: r.bottom <= innerHeight }; });
-    ok('modal z-index ≥ 600, ekran içinde', dlg.z >= 600 && dlg.ust && dlg.alt, JSON.stringify(dlg));
-    ok('para birimi etiketi ₺ yerine TRY; tutar boş', (await metin(p, '#ksForm [data-pb-etiket]')) === 'TRY');
-    await shot(p, 'pc_form');
+    console.log('\n=== 2. Uçtan uca (1366): tahsilat → yön değişikliği → gider → virman → yetersiz bakiye → iki adımlı Sil ===');
+    const pencere = async (q) => { const r = await kisaBekle(q, () => { const o = document.getElementById('kfPencere'); return !o.hidden && o.querySelector('#kfForm, #kfDetay, #kfEkstreForm'); }, null, 6000); await bekle(350); return r; };
+    const F = ad => '#kfForm [name="' + ad + '"]';
+    const ac = async (q, ad) => { await q.click('.kf-tb-grup [data-kf="' + ad + '"]'); return pencere(q); };
+    const cariSec = async (q, c) => { await q.fill(F('cari_ara'), c.kod + ' — ' + c.unvan); await q.dispatchEvent(F('cari_ara'), 'change'); };
+    await git(p, 'kasa_fisleri.php?kasa=' + KID);
+    await p.keyboard.press('F2');
+    ok('F2: Kasa Fişi penceresi; kasa seçili ve kilitli, cari alanı görünür', await pencere(p) && /Kasa Fişi/.test(await metin(p, '#kfPencereBaslik')) && (await p.inputValue(F('kasa_id'))) === KID && await goster(p, F('cari_ara')));
+    const dlg = await p.$eval('#kfPencere .kf-pencere', e => { const r = e.getBoundingClientRect(), x = getComputedStyle(e.querySelector('.pm-close')).backgroundColor.match(/\d+/g).map(Number); return { z: +getComputedStyle(e.closest('.kf-ortu')).zIndex, ust: r.top >= 0, alt: r.bottom <= innerHeight, sol: r.left >= 0, sag: r.right <= innerWidth, kirmizi: x[0] > 150 && x[1] < 90 && x[2] < 90 }; });
+    ok('pencere ekran içinde, z-index ≥ 560, kapatma düğmesi kırmızı', dlg.z >= 560 && dlg.ust && dlg.alt && dlg.sol && dlg.sag && dlg.kirmizi, JSON.stringify(dlg));
     let n0 = postSay(p);
-    await p.click('#ksForm button[type="submit"]');
-    ok('boş tutar → istemci uyarısı (Zorunlu alan), istek gitmez', (await metin(p, '#ksForm .ks-hata')) === 'Zorunlu alan.' && postSay(p) === n0);
-    await p.fill('#ksForm [name="tutar"]', '2.500,75');
-    await p.click('#ksForm button[type="submit"]');
-    ok('cari seçilmeden → sunucu 422 alan hatası (modal açık kalır)', await kisaBekle(p, () => { const e = document.querySelector('#ksForm .ks-hata'); return e && /Cari/.test(e.textContent); }) && await goster(p, '#ksModalForm .pm-dialog'));
+    await p.click('[data-kf-kaydet]');
+    ok('boş tutar: kutu işaretlenir, kayıt yazılmaz, pencere açık kalır', await kisaBekle(p, () => document.querySelector('#kfForm [name="tutar"]').classList.contains('kf-hatali')) && S1.say().hareket === D0.hareket && await goster(p, '#kfForm'));
     const cari = D0.cariler.find(c => /TİCARET/.test(c.unvan));
-    await p.fill('#ksForm [name="cari_ara"]', cari.kod + ' — ' + cari.unvan);
-    await p.dispatchEvent('#ksForm [name="cari_ara"]', 'change');
-    ok('cari seçilince gizli cari_id dolar + ipucu "Seçildi"', (await p.inputValue('#ksForm [name="cari_id"]')) === String(cari.id) && /Seçildi/.test(await metin(p, '[data-cari-ipucu]')));
-    ok('bakiye ipucu: "Bakiye: 81.325,50 ₺ → 83.826,25 ₺"', /81\.325,50 ₺ → 83\.826,25 ₺/.test(await metin(p, '#ksForm [data-bakiye-ipucu]')), await metin(p, '#ksForm [data-bakiye-ipucu]'));
-    await p.fill('#ksForm [name="aciklama"]', 'Uçtan uca tahsilat');
-    n0 = postSay(p);
-    await p.keyboard.press('Control+Enter');
-    await yenilenmeBekle(p, n0);
+    await cariSec(p, cari);
+    ok('cari seçilince gizli cari_id dolar', (await p.inputValue(F('cari_id'))) === String(cari.id));
+    await p.fill(F('tutar'), '2.500,75');
+    ok('bakiye ipucu: 81.325,50 → 83.826,25', /81\.325,50.*→.*83\.826,25/.test(await metin(p, '[data-tutar-ipucu]')), await metin(p, '[data-tutar-ipucu]'));
+    await p.fill(F('aciklama'), 'Uçtan uca tahsilat');
+    await shot(p, 'kasa_pc_fis');
+    n0 = postSay(p); await p.keyboard.press('F9'); await yenilenmeBekle(p, n0);
     let D = S1.say();
     const yeniH = D.hareketler[D.hareketler.length - 1];
-    ok('Ctrl+Enter kaydeder: DB +1 hareket (cari_tahsilat G 2500.75, KTH-), cari bağı (cari_hareket_id dolu), kasa bakiyesi +250075', D.hareket === D0.hareket + 1 && yeniH.tur === 'cari_tahsilat' && yeniH.yon === 'G' && Number(yeniH.tutar) === 2500.75 && yeniH.belge_no.startsWith('KTH-') && yeniH.cari_hareket_id
+    ok('F9 kaydeder: cari_tahsilat G 2500.75, KTH-, cari bağı dolu, bakiye +250075', D.hareket === D0.hareket + 1 && yeniH.tur === 'cari_tahsilat' && yeniH.yon === 'G' && Number(yeniH.tutar) === 2500.75 && yeniH.belge_no.startsWith('KTH-') && yeniH.cari_hareket_id
       && D.kasalar[KID].bakiye === D0.kasalar[KID].bakiye + 250075, JSON.stringify(yeniH));
     const ch = D.cari_hareketler.find(c => c.id === yeniH.cari_hareket_id);
-    ok('cari defteri: +1 hareket, Alacak (A) 2500.75, kaynak_modul=kasa, kaynak_id=hareket', D.cari_hareket === D0.cari_hareket + 1 && ch && ch.yon === 'A' && Number(ch.tutar) === 2500.75 && ch.kaynak_modul === 'kasa' && Number(ch.kaynak_id) === yeniH.id, JSON.stringify(ch));
-    ok('yönlendirme: ?kasa=' + KID + ' + toast "Cari Tahsilat kaydedildi · KTH-…"; liste güncel (yeni satır en üstte)', /kasa=/.test(p.url()) && /Cari Tahsilat kaydedildi · KTH-/.test(await toastMetin(p) || '') && /UÇTAN UCA TAHSİLAT/.test(await metin(p, '.ks-tablo tbody tr:first-child')));
-    ok('başlık bakiyesi 83.826,25 ₺ (DB ile aynı)', /83\.826,25/.test(await metin(p, '.ks-bakiye-deger')));
-    // 2b. gider
-    await p.click('.ks-eylemler [data-ks-form="gider"]');
-    await modalAcik(p, 'ksModalForm');
-    ok('Gider formu: gider kalemi seçici görünür (gelir gizli), cari gizli', await goster(p, '#ksForm select[name="kalem_id"]:not([disabled])') && !(await goster(p, '#ksForm [name="cari_ara"]')) && (await gorunurSay(p, '#ksForm select[name="kalem_id"]')) === 1);
-    await p.fill('#ksForm [name="tutar"]', '120');
-    n0 = postSay(p);
-    await p.click('#ksForm button[type="submit"]');
-    ok('kalem seçilmeden → sunucu 422 alan hatası kalem_id', await kisaBekle(p, () => { const e = document.querySelector('#ksForm .ks-hata'); return e && /kalem/i.test(e.textContent); }) && await goster(p, '#ksModalForm .pm-dialog'));
-    const yemek = D.tanimlar.find(t => t.tur === 'gider' && t.ad === 'YEMEK');
-    await p.selectOption('#ksForm select[name="kalem_id"]:not([disabled])', String(yemek.id));
-    n0 = postSay(p);
-    await p.click('#ksForm button[type="submit"]');
-    await yenilenmeBekle(p, n0);
+    ok('cari defteri: +1 hareket, Alacak 2500.75, kaynağı bu fiş', D.cari_hareket === D0.cari_hareket + 1 && ch && ch.yon === 'A' && Number(ch.tutar) === 2500.75 && ch.kaynak_modul === 'kasa' && Number(ch.kaynak_id) === yeniH.id, JSON.stringify(ch));
+    ok('pencere kapandı, yeni fiş listede', !(await goster(p, '#kfPencere')) && await goster(p, SATIR + '[data-id="' + yeniH.id + '"]'));
+    // yön değişikliği
+    await p.dblclick(SATIR + '[data-id="' + yeniH.id + '"] td[data-col="unvan"]');
+    ok('çift tık fişi dolu açar', await pencere(p) && (await p.inputValue(F('tutar'))).replace(/\./g, '') === '2500,75');
+    await p.selectOption(F('tur'), 'cari_odeme');
+    n0 = postSay(p); await p.click('[data-kf-kaydet]'); await yenilenmeBekle(p, n0);
+    D = S1.say();
+    const donmus = D.hareketler[D.hareketler.length - 1];
+    ok('Tahsilat → Tediye: belge no aynı, yön C, bakiye −250075; eski hâli listede yok', donmus.belge_no === yeniH.belge_no && donmus.yon === 'C' && D.kasalar[KID].bakiye === D0.kasalar[KID].bakiye - 250075 && !(await goster(p, SATIR + '[data-id="' + yeniH.id + '"]')) && await goster(p, SATIR + '[data-id="' + donmus.id + '"]'), JSON.stringify(donmus));
+    // gider (SEBO'da eşi olmayan kasa)
+    await ac(p, 'ekle');
+    await p.selectOption(F('tur'), 'gider');
+    ok('Gider: kalem seçici açılır, cari gizlenir', await goster(p, '#kfForm select[name="kalem_id"]:not([disabled])') && !(await goster(p, F('cari_ara'))));
+    const yemek = D.tanimlar.find(t => t.tur === 'gider' && t.ad === 'YEMEK'), yakit = D.tanimlar.find(t => t.tur === 'gider' && t.ad === 'YAKIT');
+    await p.selectOption('#kfForm select[name="kalem_id"]:not([disabled])', String(yemek.id));
+    await p.fill(F('tutar'), '120');
+    n0 = postSay(p); await p.click('[data-kf-kaydet]'); await yenilenmeBekle(p, n0);
     D = S1.say();
     const gH = D.hareketler[D.hareketler.length - 1];
-    ok('gider kaydedildi: tur gider, yon C, 120.00, kalem YEMEK, cari bağı YOK', gH.tur === 'gider' && gH.yon === 'C' && Number(gH.tutar) === 120 && Number(gH.kalem_id) === yemek.id && !gH.cari_hareket_id && D.cari_hareket === D0.cari_hareket + 1);
-    // 2c. virman
-    await p.click('.ks-eylemler [data-ks-form="virman"]');
-    await modalAcik(p, 'ksModalForm');
-    ok('Virman formu: kaynak = Merkez Kasa, hedef yalnız AYNI para birimi ve farklı kasa (Banka TL), kasa/cari/kalem gizli', (await p.inputValue('#ksForm [name="kaynak_kasa_id"]')) === KID && (await p.inputValue('#ksForm [name="hedef_kasa_id"]')) === BID
-      && (await p.$$eval('#ksForm [name="hedef_kasa_id"] option:not([disabled])', o => o.map(x => x.textContent).filter(x => x && x !== 'Seçiniz'))).length === 1 && !(await goster(p, '#ksForm [name="kasa_id"]')));
-    await p.fill('#ksForm [name="tutar"]', '3.000');
-    n0 = postSay(p);
-    await p.click('#ksForm button[type="submit"]');
-    await yenilenmeBekle(p, n0);
+    ok('gider kaydedildi: C 120.00, kalem YEMEK, cari bağı yok', gH.tur === 'gider' && gH.yon === 'C' && Number(gH.tutar) === 120 && Number(gH.kalem_id) === yemek.id && !gH.cari_hareket_id);
+    // virman
+    const bOnce = D.kasalar[KID].bakiye;
+    ok('Virman Fişi penceresi: kaynak Merkez Kasa', await ac(p, 'virman') && /Virman/.test(await metin(p, '#kfPencereBaslik')) && (await p.inputValue(F('kaynak_kasa_id'))) === KID);
+    await p.selectOption(F('hedef_kasa_id'), BID);
+    await p.fill(F('tutar'), '3.000');
+    await shot(p, 'kasa_pc_virman');
+    n0 = postSay(p); await p.click('[data-kf-kaydet]'); await yenilenmeBekle(p, n0);
     D = S1.say();
     const vh = D.hareketler.slice(-2);
-    ok('virman: iki bacak (C Merkez / G Banka) 3000.00, ortak KVR- belge no, bagli_id çapraz; bakiyeler −/+ 300000', vh.length === 2 && vh[0].tur === 'virman' && vh[1].tur === 'virman' && vh[0].belge_no === vh[1].belge_no && vh[0].belge_no.startsWith('KVR-') && vh[0].bagli_id === vh[1].id && vh[1].bagli_id === vh[0].id
-      && D.kasalar[KID].bakiye === D0.kasalar[KID].bakiye + 250075 - 12000 - 300000 && D.kasalar[BID].bakiye === D0.kasalar[BID].bakiye + 300000, JSON.stringify(vh));
-    // 2d. yetersiz bakiye
+    ok('virman: iki bacak, ortak KVR- belge no, çapraz bağ; bakiyeler −/+ 300000', vh[0].tur === 'virman' && vh[0].belge_no === vh[1].belge_no && vh[0].belge_no.startsWith('KVR-') && vh[0].bagli_id === vh[1].id && vh[1].bagli_id === vh[0].id
+      && D.kasalar[KID].bakiye === bOnce - 300000 && D.kasalar[BID].bakiye === D0.kasalar[BID].bakiye + 300000, JSON.stringify(vh));
+    // özetler + ekstre
+    ok('Kasa Özetleri: TL ve USD ayrı, genel toplam var', await ac(p, 'ozet') && /GENEL TOPLAM/.test(await metin(p, '#kfPencereGovde')) && /USD/.test(await metin(p, '#kfPencereGovde')));
+    await shot(p, 'kasa_pc_ozet');
+    await p.keyboard.press('Escape');
+    ok('Esc pencereyi kapatır', !(await goster(p, '#kfPencere')));
+    ok('Kasa Ekstresi: satırlar ve kapanış bakiyesi kasanın bakiyesi', await ac(p, 'ekstre') && await kisaBekle(p, () => !!document.querySelector('#kfEkstreTablo tbody tr')) && (await metin(p, '#kfPencereGovde')).includes((D.kasalar[KID].bakiye / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2 })), await metin(p, '#kfPencereGovde'));
+    await shot(p, 'kasa_pc_ekstre');
+    await p.keyboard.press('Escape');
+    // yetersiz bakiye
     await git(p, 'kasa_fisleri.php?kasa=' + DID);
-    await p.click('.ks-eylemler [data-ks-form="gider"]');
-    await modalAcik(p, 'ksModalForm');
-    const yakit = D.tanimlar.find(t => t.tur === 'gider' && t.ad === 'YAKIT');
-    await p.selectOption('#ksForm select[name="kalem_id"]:not([disabled])', String(yakit.id));
-    await p.fill('#ksForm [name="tutar"]', '5.000');
-    ok('Döviz Kasası: para birimi etiketi USD, kur alanı görünür', (await metin(p, '#ksForm [data-pb-etiket]')) === 'USD' && await goster(p, '#ksForm [name="kur"]'));
-    ok('bakiye ipucu eksiye düşeceğini kırmızı gösterir (−4.000,00 $)', /1\.000,00 \$ → -4\.000,00 \$/.test(await metin(p, '#ksForm [data-bakiye-ipucu]')) && await p.$eval('#ksForm [data-bakiye-ipucu]', e => e.classList.contains('ks-eksi')));
-    n0 = postSay(p);
+    await ac(p, 'ekle');
+    await p.selectOption(F('tur'), 'gider');
+    await p.selectOption('#kfForm select[name="kalem_id"]:not([disabled])', String(yakit.id));
+    await p.fill(F('tutar'), '5.000');
+    ok('Döviz Kasası: kur alanı görünür', await goster(p, '#kfForm [data-kur]'));
     const sayac0 = S1.say().hareket;
-    await p.click('#ksForm button[type="submit"]');
-    ok('yetersiz bakiye → #ksEksik görünür (modal kapanmaz): Mevcut 1.000,00 $ · İstenen 5.000,00 $ · Eksik 4.000,00 $', await kisaBekle(p, () => { const e = document.getElementById('ksEksik'); return e && !e.hidden; })
-      && /1\.000,00 \$/.test(await metin(p, '[data-eksik="bakiye"]')) && /5\.000,00 \$/.test(await metin(p, '[data-eksik="istenen"]')) && /4\.000,00 \$/.test(await metin(p, '[data-eksik="eksik"]')) && await goster(p, '#ksModalForm .pm-dialog'));
-    ok('kayıt YAZILMADI (409)', S1.say().hareket === sayac0);
-    await shot(p, 'pc_eksik');
+    await p.click('[data-kf-kaydet]');
+    ok('yetersiz bakiye: uyarı kutusu çıkar, kayıt yazılmaz', await kisaBekle(p, () => { const e = document.querySelector('.kf-eksik'); return e && !e.hidden; }) && S1.say().hareket === sayac0);
     n0 = postSay(p);
-    await p.click('[data-eksik-kaydet]');
+    await p.click('.kf-eksik button:not([data-eksik="duzelt"])');
     await yenilenmeBekle(p, n0);
     D = S1.say();
-    const eH = D.hareketler[D.hareketler.length - 1];
-    ok('"Yine de kaydet": aynı istek anahtarıyla kayıt yapıldı; bakiye −4.000,00 USD; toast uyarısı (eksiye düştü)', D.hareket === sayac0 + 1 && eH.tur === 'gider' && eH.para_birimi === 'USD' && D.kasalar[DID].bakiye === -400000 && /eksiye düştü/.test(await toastMetin(p) || ''), JSON.stringify(eH));
-    ok('liste: eksi bakiye kırmızı (ks-eksi)', await p.$eval('.ks-bakiye-deger .ks-tutar', e => e.classList.contains('ks-eksi')));
-    // 2e. iptal (cari bağlı tahsilat)
+    ok('"Yine de kaydet": bakiye −4.000,00 USD', D.hareket === sayac0 + 1 && D.kasalar[DID].bakiye === -400000);
+    // iki adımlı Sil
     await git(p, 'kasa_fisleri.php?kasa=' + KID);
-    await p.click('.ks-tablo tbody tr[data-id="' + yeniH.id + '"] td.ks-acik');
-    ok('satıra tıklayınca detay modalı (sayfa yenilemeden, ?parca=detay): belge no, cari, cari belgesi, tutar', await modalAcik(p, 'ksModalDetay') && S1.sayi(/parca=detay/) >= 1 && /KTH-/.test(await metin(p, '#ksDetay .ks-detay-belge')) && /Cari belgesi/.test(await metin(p, '#ksDetay')) && /\+2\.500,75/.test(await metin(p, '#ksDetay')));
-    await shot(p, 'pc_detay');
-    ok('detayda Düzelt düğmesi görünür', await goster(p, '[data-ks-duzelt-ac]'));
-    await p.click('[data-ks-duzelt-ac]');
-    ok('Düzelt: aynı hareketin formu dolu açılır', await modalAcik(p, 'ksModalForm') && (await p.inputValue('#ksForm [name="tutar"]')).replace(/\./g, '') === '2500,75' && /Hareketi düzelt/.test(await metin(p, '#ksModalForm')));
-    await shot(p, 'pc_duzelt');
-    await p.keyboard.press('Escape');
-    await git(p, 'kasa_fisleri.php?kasa=' + KID);
-    await p.click('.ks-tablo tbody tr[data-id="' + yeniH.id + '"] td.ks-acik');
-    await modalAcik(p, 'ksModalDetay');
-    ok('detayda İptal et düğmesi görünür', await goster(p, '[data-ks-iptal-ac]'));
-    await p.click('[data-ks-iptal-ac]');
-    ok('iptal modalı açılır (detay kapanır), belge no gösterilir, Hareketi iptal et pasif (neden boş)', await modalAcik(p, 'ksModalIptal') && /KTH-/.test(await metin(p, '#ksModalIptal [data-iptal-no]')) && await p.$eval('[data-iptal-onay]', e => e.disabled));
-    await p.fill('#ksModalIptal [name="neden"]', 'ab');
-    ok('neden < 3 karakter: düğme pasif', await p.$eval('[data-iptal-onay]', e => e.disabled));
-    await p.fill('#ksModalIptal [name="neden"]', 'Yanlış cari seçildi');
-    n0 = postSay(p);
-    await p.click('[data-iptal-onay]');
-    await yenilenmeBekle(p, n0);
+    const silSatir = SATIR + '[data-id="' + donmus.id + '"]';
+    await p.click(silSatir + ' td[data-col="tarih"]');
+    await p.keyboard.press('F3');
+    ok('F3: silme penceresi fişi adıyla sorar', await goster(p, '#kfSilDialog') && (await metin(p, '#kfSilMetin')).includes(donmus.belge_no));
+    n0 = postSay(p); await p.click('#kfSilOnay'); await yenilenmeBekle(p, n0);
     D = S1.say();
-    const ih = D.hareketler.find(h => h.id === yeniH.id);
-    const ich = D.cari_hareketler.find(c => c.id === yeniH.cari_hareket_id);
-    ok('iptal: hareket durum=iptal + neden; bağlı cari hareketi de iptal; kasa bakiyesi geri döndü', ih.durum === 'iptal' && ih.iptal_neden === 'YANLIŞ CARİ SEÇİLDİ' && ich.durum === 'iptal' && D.kasalar[KID].bakiye === D0.kasalar[KID].bakiye - 12000 - 300000, JSON.stringify([ih, ich]));
-    ok('iptal sonrası liste: iptalli satır varsayılan (geçerli) görünümden çıktı; toast "Hareket iptal edildi"', !/KTH-/.test((await p.$$eval('.ks-tablo tbody tr[data-id="' + yeniH.id + '"]', l => l.length)) ? 'KTH-' : '') && /iptal edildi/.test(await toastMetin(p) || ''));
-    await p.click('.ks-eylemler [data-ks-form="cari_tahsilat"]');
-    await modalAcik(p, 'ksModalForm');
-    ok('tevsik: nakit TRY tahsilat < 30.000 → VUK uyarısı gizli', !(await goster(p, '[data-ks-tevsik]')));
-    await p.fill('#ksForm [name="tutar"]', '30.000');
-    ok('tevsik: nakit TRY tahsilat ≥ 30.000 → VUK GT 575 uyarısı görünür (kayıt engellenmez)', await goster(p, '[data-ks-tevsik]') && /VUK GT 575/.test(await metin(p, '[data-ks-tevsik]')));
-    await p.keyboard.press('Escape');
+    const ih = D.hareketler.find(h => h.id === donmus.id);
+    ok('ilk Sil: fiş ve cari bağı iptal, satır listede kırmızı kalır', ih.durum === 'iptal' && D.cari_hareketler.find(c => c.id === donmus.cari_hareket_id).durum === 'iptal' && await p.$eval(silSatir, e => e.classList.contains('kf-satir--iptal')), JSON.stringify(ih));
+    await p.click(silSatir + ' td[data-col="tarih"]');
+    await p.click('.kf-tb-grup [data-kf="sil"]');
+    await p.click('#kfSilOnay');
+    ok('ikinci Sil ek alan kartı çalışmadan yapılmaz ve bunu söyler', await kisaBekle(p, () => { const e = document.getElementById('kfSilHata'); return !e.hidden && /Kasa Fişi Ek Alanları/.test(e.textContent); }));
+    await p.click('#kfSilVazgec');
     ok('audit: kasa modülü kayıtları yazıldı', S1.say().audit > D0.audit);
+    // koyu tema
+    await p.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark')); await bekle(200);
+    await shot(p, 'kasa_koyu_liste');
+    await ac(p, 'ekle');
+    ok('koyu tema: pencere zemini koyu, yazı açık', await p.$eval('#kfPencere .pm-body', e => { const s = getComputedStyle(e), a = c => (c.match(/[\d.]+/g) || []).slice(0, 3).reduce((t, x) => t + +x, 0); let z = e, b = s.backgroundColor; while (/rgba\(0, 0, 0, 0\)|transparent/.test(b) && z.parentElement) { z = z.parentElement; b = getComputedStyle(z).backgroundColor; } return a(b) < 300 && a(s.color) > 400; }));
+    await shot(p, 'kasa_koyu_fis');
+    await p.keyboard.press('Escape');
     ok('sayfa hata vermedi (pageerror / console / 5xx)', hatalar.length === 0, hatalar.join(' | '));
     await p.context().close();
 
@@ -327,60 +305,38 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     const S4 = await ortam('fisler'); sunucular.push(S4);
     const t = await sayfa(browser, S4, { width: 820, height: 1000 });
     await git(t, 'kasa_fisleri.php?kasa=' + KID);
-    ok('yatay taşma yok; sol sütun gizli, kasa seçici görünür; tablo görünür; eylem düğmeleri satır içi; alt çubuk gizli', (await tasma(t)) <= 0 && !(await goster(t, '#ksKasaListe')) && await goster(t, '#ksKasaSec') && (await gorunurSay(t, '.ks-tablo tbody tr')) > 3 && await goster(t, '.ks-eylemler') && !(await goster(t, '.ks-eylem-bar')));
-    ok('topbar görünür (<900), sidebar gizli', await goster(t, '.topbar') && !(await goster(t, 'aside.desktop-sidebar')));
-    await shot(t, 'tablet_liste');
-    await t.click('.ks-eylemler [data-ks-form="gelir"]');
-    ok('tablet: gelir formu açılır, taşma yok, modal ekran içinde', await modalAcik(t, 'ksModalForm') && (await tasma(t)) <= 0 && await t.$eval('#ksModalForm .pm-dialog', e => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
-    await shot(t, 'tablet_form');
+    ok('yatay taşma yok; liste görünür, üst çubuk ekranda', (await tasma(t)) <= 0 && (await gorunurSay(t, SATIR)) === 7 && await t.$eval('.kf-top', e => e.getBoundingClientRect().right <= innerWidth + 1));
+    await shot(t, 'kasa_tablet');
     await t.context().close();
 
     // ───────────────────────────── 5. MOBİL 390
     console.log('\n=== 5. Mobil (390x844) ===');
     const m = await sayfa(browser, S4, { width: 390, height: 844 }, { dokunmatik: true });
     await git(m, 'kasa_fisleri.php?kasa=' + KID);
-    ok('yatay taşma yok; bottomnav görünür; sidebar + tablo gizli; fiş KARTLARI görünür', (await tasma(m)) <= 0 && await goster(m, '.bottomnav') && !(await goster(m, 'aside.desktop-sidebar')) && !(await goster(m, '.ks-tablo')) && (await gorunurSay(m, '.ks-hk')) > 3);
-    ok('mobil kasa seçici (select) görünür, sol liste gizli; genel özet kutuları görünür', await goster(m, '#ksKasaSec') && !(await goster(m, '#ksKasaListe')) && (await gorunurSay(m, '.ks-genel-kutu')) === 2);
-    const altBar = await m.evaluate(() => { const b = document.querySelector('.ks-eylem-bar').getBoundingClientRect(), n = document.querySelector('.bottomnav').getBoundingClientRect(); return { barAlt: Math.round(b.bottom), navUst: Math.round(n.top), gorunur: b.bottom <= n.top + 1 && b.top >= 0 }; });
-    ok('alt eylem çubuğu görünür, bottomnav\'ın ÜSTÜNDE (--bn-h)', altBar.gorunur, JSON.stringify(altBar));
-    ok('alt çubuk: Tahsilat · Ödeme · Diğer ≥ 44px', (await kucukHedef(m, '.ks-eylem-bar')).length === 0, JSON.stringify(await kucukHedef(m, '.ks-eylem-bar')));
-    ok('mobil ≥44px dokunma hedefleri (liste kapsamı; tablo/menü hariç)', (await kucukHedef(m, '#kasa')).filter(x => !/ks-sekme/.test(x.s)).length === 0, JSON.stringify((await kucukHedef(m, '#kasa')).slice(0, 6)));
-    ok('mobil girdiler ≥ 16px', (await kucukYazi(m, '#kasa')).length === 0, JSON.stringify(await kucukYazi(m, '#kasa')));
-    await shot(m, 'mobil_liste');
-    await m.click('[data-ks-daha]');
-    ok('Diğer → Gelir / Gider / Virman / Açılış + Kasa Defteri paneli açılır, çubuğun üstünde, ekran içinde', await goster(m, '#ksDaha') && await m.$eval('#ksDaha', e => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
-    ok('mobil Diğer paneli: Kasa Defteri + Excel (XLSX) + CSV bağlantıları (dışa aktarım mobilde de erişilebilir)', (await m.$$eval('#ksDaha a', l => l.map(x => x.getAttribute('href')))).filter(h => /kasa_cikti\.php/.test(h)).length === 3);
-    await shot(m, 'mobil_daha');
-    await m.click('#ksDaha [data-ks-form="gider"]');
-    ok('mobil gider formu: modal açılır, tam yükseklik, z ≥ 600', await modalAcik(m, 'ksModalForm') && await m.$eval('#ksModalForm', e => +getComputedStyle(e).zIndex >= 600));
+    const kucukKf = k => m.evaluate(s => [...document.querySelectorAll(s + ' button, ' + s + ' select, ' + s + ' input:not([type=hidden]), ' + s + ' a')].filter(e => e.getClientRects().length && !e.closest('[hidden]') && !e.closest('#kfListe'))
+      .map(e => ({ s: e.tagName + ':' + (e.textContent || e.name || '').trim().slice(0, 16), h: Math.round(e.getBoundingClientRect().height) })).filter(x => x.h < 44), k);
+    ok('mobil liste: sayfa yana taşmaz, liste kendi içinde kayar', (await tasma(m)) <= 0 && (await gorunurSay(m, SATIR)) === 7 && await m.$eval('.kf-table-wrap', e => e.scrollWidth > e.clientWidth && /auto|scroll/.test(getComputedStyle(e).overflowX)));
+    ok('mobil üst çubuk: hedefler ≥44px, girdiler ≥16px', (await kucukKf('.kf-top')).length === 0 && (await kucukYazi(m, '.kf-top')).length === 0, JSON.stringify([await kucukKf('.kf-top'), await kucukYazi(m, '.kf-top')]));
+    await shot(m, 'kasa_mobil_liste');
+    await m.evaluate(() => document.querySelector('.kf-tb-grup [data-kf="ekle"]').click());
+    await pencere(m);
     const gv = await m.evaluate(() => {
-      const b = document.querySelector('#ksModalForm .pm-body'), f = document.querySelector('#ksModalForm .pm-footer'), d = document.querySelector('#ksModalForm .pm-dialog');
-      const fr = f.getBoundingClientRect(), dr = d.getBoundingClientRect();
-      return { kayar: b.scrollHeight > b.clientHeight + 1, ovf: getComputedStyle(b).overflowY, footerIci: fr.bottom <= innerHeight + 1 && fr.top >= 0, dialogIci: dr.bottom <= innerHeight + 1 && dr.top >= 0, taşma: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+      const d = document.querySelector('#kfPencere .kf-pencere').getBoundingClientRect(), k = document.querySelector('[data-kf-kaydet]').getBoundingClientRect(), nav = document.querySelector('.bottomnav'), n = nav && nav.getClientRects().length ? nav.getBoundingClientRect().top : innerHeight;
+      const t = document.elementFromPoint(k.left + k.width / 2, k.top + k.height / 2);
+      return { ekranda: d.top >= 0 && d.bottom <= innerHeight + 1, kaydet: k.top >= 0 && k.bottom <= innerHeight + 1, tik: !!t && !!t.closest('[data-kf-kaydet]'), n: Math.round(n), k: Math.round(k.bottom), tasma: document.documentElement.scrollWidth - document.documentElement.clientWidth };
     });
-    ok('mobil modal: gövde kaydırılır (overflow auto), footer (Vazgeç / Kaydet) ekran içinde, yatay taşma yok', /auto|scroll/.test(gv.ovf) && gv.footerIci && gv.dialogIci && gv.taşma <= 0, JSON.stringify(gv));
-    await shot(m, 'mobil_form');
-    await m.evaluate(() => { const b = document.querySelector('#ksModalForm .pm-body'); b.scrollTop = b.scrollHeight; });
-    await bekle(200);
-    const sonKutu = await m.evaluate(() => {
-      const el = document.querySelector('#ksForm [name="aciklama"]'), r = el.getBoundingClientRect(), f = document.querySelector('#ksModalForm .pm-footer').getBoundingClientRect();
-      const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      return { gorunur: r.top >= 0 && r.bottom <= f.top + 1, tiklanir: t === el };
-    });
-    ok('en alttaki alan (Açıklama) kaydırınca görünür, footer tarafından örtülmez ve tıklanabilir', sonKutu.gorunur && sonKutu.tiklanir, JSON.stringify(sonKutu));
-    ok('mobil form: girdiler ≥16px, hedefler ≥44px', (await kucukYazi(m, '#ksModalForm')).length === 0 && (await kucukHedef(m, '#ksModalForm')).filter(x => !/pm-close/.test(x.s) || x.h < 44).length === 0, JSON.stringify([await kucukYazi(m, '#ksModalForm'), await kucukHedef(m, '#ksModalForm')]));
-    await m.keyboard.press('Escape');
-    await m.click('.ks-hk:first-child a.ks-hk-baglanti');
-    ok('mobil: kart dokununca detay modalı (ayrıntı listesi), kapat düğmesi erişilebilir', await modalAcik(m, 'ksModalDetay') && await goster(m, '#ksDetay .ks-dl') && await m.$eval('#ksModalDetay .pm-footer', e => e.getBoundingClientRect().bottom <= innerHeight + 1));
-    ok('mobil detay: Düzelt düğmesi ekranda', await goster(m, '[data-ks-duzelt-ac]'));
-    await m.click('[data-ks-duzelt-ac]');
-    ok('mobil Düzelt formu açılır, girdiler ≥16px, taşma yok', await modalAcik(m, 'ksModalForm') && (await kucukYazi(m, '#ksModalForm')).length === 0 && (await tasma(m)) <= 0);
-    await shot(m, 'mobil_duzelt');
-    await m.keyboard.press('Escape');
-    await m.click('.ks-hk:first-child a.ks-hk-baglanti');
-    await modalAcik(m, 'ksModalDetay');
-    await shot(m, 'mobil_detay');
-    await m.keyboard.press('Escape');
+    ok('mobil pencere: ekran içinde, Kaydet görünür ve tıklanır, taşma yok', gv.ekranda && gv.kaydet && gv.tik && gv.tasma <= 0, JSON.stringify(gv));
+    ok('mobil pencere: hedefler ≥44px, girdiler ≥16px', (await kucukKf('#kfPencere')).length === 0 && (await kucukYazi(m, '#kfPencere')).length === 0, JSON.stringify([await kucukKf('#kfPencere'), await kucukYazi(m, '#kfPencere')]));
+    await shot(m, 'kasa_mobil_fis');
+    for (const x of ['virman', 'ozet', 'ekstre']) {
+      await git(m, 'kasa_fisleri.php?kasa=' + KID);
+      await m.evaluate(k => document.querySelector('.kf-tb-grup [data-kf="' + k + '"]').click(), x);
+      ok('mobil ' + x + ': pencere açılır, sayfa taşmaz', await pencere(m) && (await tasma(m)) <= 0);
+      await shot(m, 'kasa_mobil_' + x);
+    }
+    await git(m, 'kasa_fisleri.php?kasa=' + KID);
+    await m.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark')); await bekle(200);
+    await shot(m, 'kasa_mobil_koyu');
     await git(m, 'kasa_tanimlari.php');
     ok('mobil tanımlar: taşma yok, kasa kartları dikey, düğmeler ≥44px', (await tasma(m)) <= 0 && (await gorunurSay(m, '.ks-kk')) === 3 && (await kucukHedef(m, '.ks-tanim')).length === 0, JSON.stringify(await kucukHedef(m, '.ks-tanim')));
     await shot(m, 'mobil_tanimlar');
@@ -417,7 +373,7 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     const S8 = await ortam('ornek'); sunucular.push(S8);
     const e3 = await sayfa(browser, S8, { width: 1366, height: 800 });
     await git(e3, 'kasa_fisleri.php?kasa=' + KID);
-    ok('kasa var ama hareket yok: "Henüz hareket yok" + Açılış bakiyesi gir düğmesi; Kasa Defteri bağlantısı var', /Henüz hareket yok/.test(await metin(e3, '.ks-liste-govde')) && await goster(e3, '.ks-liste-govde [data-ks-form="acilis"]'));
+    ok('kasa var ama hareket yok: liste boş, başlıklar ve Ekle yerinde', /Kayıt bulunamadı/.test(await metin(e3, '#kfGovde')) && (await gorunurSay(e3, '#kfListe thead th')) === 22 && await e3.$eval('.kf-tb-grup [data-kf="ekle"]', e => !e.disabled));
     await shot(e3, 'pc_hareket_yok');
     await e3.context().close();
     const e4 = await sayfa(browser, S8, { width: 1366, height: 800 });
@@ -440,62 +396,32 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
       ok('tutar çözümü: JS tutarCoz ile PHP kasa_tutar_coz ' + girdiler.length + ' girdide BİREBİR aynı (kuruş + belirsiz + mesaj)', farklar.length === 0, farklar.join('\n    → '));
       ok('belirsiz kalıp iki tarafta da "belirsiz": 1,500 · 12,345 · 100,000; "0,500" belirsiz değil (50 kuruş); "1,234.56" = 123456', tutarCoz('1,500').belirsiz && tutarCoz('12,345').belirsiz && tutarCoz('100,000').belirsiz && !tutarCoz('0,500').belirsiz && tutarCoz('0,500').k === 50 && tutarCoz('1,234.56').k === 123456 && php['1,500'].belirsiz && php['0,500'].k === 50);
     }
-    // 7b. sayfalama çubuğu (100+ hareket) son satırın ALTINDA ve liste sonuna kaydırınca görünür/tıklanabilir
+    // 7b. çok hareket: liste tek parça, son satır ayak çubuğunun altında kalmaz
     const S9 = await ortam('cok'); sunucular.push(S9);
     const K9 = Object.keys(S9.say().kasalar).find(i => S9.say().kasalar[i].ad === 'MERKEZ KASA');
     for (const vp of [{ width: 1366, height: 800 }, { width: 1024, height: 768 }]) {
       const pg = await sayfa(browser, S9, vp);
-      await git(pg, 'kasa_fisleri.php?kasa=' + K9);
+      await git(pg, 'kasa_fisleri.php?kasa=' + K9 + '&bas=2020-01-01');
       const o = await pg.evaluate(() => {
-        const g = document.getElementById('ksListe'), sf = g.querySelector('.ks-sayfalama'), satir = [...g.querySelectorAll('.ks-tablo tbody tr')], son = satir[satir.length - 1];
-        const once = { sfUst: sf.getBoundingClientRect().top, sonAlt: son.getBoundingClientRect().bottom };
-        g.scrollTop = g.scrollHeight;
-        const gr = g.getBoundingClientRect(), sr = sf.getBoundingClientRect(), el = document.elementFromPoint(sr.left + sr.width / 2, sr.top + sr.height / 2);
-        return { satir: satir.length, altinda: once.sfUst >= once.sonAlt - 1, gorunur: sr.top >= gr.top - 1 && sr.bottom <= gr.bottom + 1, tiklanir: !!el && sf.contains(el), kayar: g.scrollHeight > g.clientHeight };
+        const g = document.querySelector('.kf-table-wrap'), satir = [...g.querySelectorAll('tbody tr[data-id]')]; g.scrollTop = g.scrollHeight;
+        const r = satir[satir.length - 1].getBoundingClientRect(), gr = g.getBoundingClientRect(), th = g.querySelector('thead th').getBoundingClientRect();
+        return { satir: satir.length, son: r.bottom <= gr.bottom + 1 && r.top > gr.top, baslikSabit: Math.abs(th.top - gr.top) < 4, kayar: g.scrollHeight > g.clientHeight };
       });
-      ok('sayfalama (' + vp.width + 'px, ' + o.satir + ' satır): çubuk son satırın ALTINDA; listenin sonuna kaydırınca görünür ve tıklanabilir', o.satir === 100 && o.altinda && o.gorunur && o.tiklanir && o.kayar, JSON.stringify(o));
-      await shot(pg, 'pager_' + vp.width);
-      await pg.click('.ks-sayfalama a');
-      await pg.waitForLoadState('load');
-      ok('sayfalama bağlantısı tıklanır: ?sayfa=2, kalan 30 satır', /sayfa=2/.test(pg.url()) && (await gorunurSay(pg, '.ks-tablo tbody tr')) === 30, pg.url());
+      ok(vp.width + 'px, ' + o.satir + ' satır: liste içinde kayar, son satır görünür, başlık sabit', o.satir === 130 && o.son && o.baslikSabit && o.kayar, JSON.stringify(o));
       await pg.context().close();
     }
-    // 7c. tutar önizlemesi + belirsiz tutar (PC form ve mobil kart görünümü)
+    // 7c. belirsiz tutar (PC ve mobil): "1,500" kaydedilmez
     const S10 = await ortam('fisler'); sunucular.push(S10);
     for (const [ad, vp, dok] of [['PC', { width: 1366, height: 800 }, false], ['mobil', { width: 390, height: 844 }, true]]) {
       const pt = await sayfa(browser, S10, vp, { dokunmatik: dok });
-      await git(pt, 'kasa_fisleri.php?kasa=' + KID);
-      await pt.click(dok ? '.ks-eylem-bar [data-ks-form="cari_tahsilat"]' : '.ks-eylemler [data-ks-form="cari_tahsilat"]');
-      await modalAcik(pt, 'ksModalForm');
-      await pt.fill('#ksForm [name="tutar"]', '1.500');
-      ok(ad + ': tutar "1.500" → altında "= 1.500,00 ₺" önizlemesi', /^= 1\.500,00 ₺$/.test(await metin(pt, '#ksForm [data-tutar-onizleme]') || ''), await metin(pt, '#ksForm [data-tutar-onizleme]'));
-      await pt.fill('#ksForm [name="tutar"]', '1,500');
-      ok(ad + ': tutar "1,500" → BELİRSİZ hata metni görünür, alan aria-invalid', /Tutar belirsiz: 1\.500 için nokta kullanın \(1\.500\)/.test(await metin(pt, '#ksForm [data-tutar-onizleme]') || '') && await goster(pt, '#ksForm [data-tutar-onizleme]') && (await pt.getAttribute('#ksForm [name="tutar"]', 'aria-invalid')) === 'true');
-      await shot(pt, 'tutar_belirsiz_' + ad);
-      await pt.fill('#ksForm [name="tutar"]', '1,50');
-      ok(ad + ': "1,50" → "= 1,50 ₺", hata işareti kalkar', /^= 1,50 ₺$/.test(await metin(pt, '#ksForm [data-tutar-onizleme]') || '') && (await pt.getAttribute('#ksForm [name="tutar"]', 'aria-invalid')) !== 'true');
-      await pt.fill('#ksForm [name="tutar"]', '1,500');
+      await git(pt, 'kasa_fisleri.php?kasa=' + KID + '&yeni=1');
+      await pencere(pt);
+      await cariSec(pt, S10.say().cariler[0]);
+      await pt.fill(F('tutar'), '1,500');
       const cr = S10.say().hareket;
-      await pt.fill('#ksForm [name="cari_ara"]', S10.say().cariler[0].kod + ' — ' + S10.say().cariler[0].unvan);
-      await pt.dispatchEvent('#ksForm [name="cari_ara"]', 'change');
-      await pt.click('#ksForm button[type="submit"]');
-      ok(ad + ': "1,500" gönderilirse sunucu 422 alan hatası (Tutar belirsiz …), kayıt YOK, modal açık', await bekle(900) === undefined && await kisaBekle(pt, () => document.querySelector('#ksForm .ks-tutar-onizleme--hata') && !document.querySelector('#ksForm .ks-hata')) && S10.say().hareket === cr && await goster(pt, '#ksModalForm .pm-dialog'));
+      await pt.evaluate(() => document.querySelector('[data-kf-kaydet]').click());
+      ok(ad + ': "1,500" belirsizdir, hata yazar, kayıt yok, pencere açık', await kisaBekle(pt, () => { const e = document.querySelector('.kf-form-hata'); return e && !e.hidden && /belirsiz/i.test(e.textContent); }) && S10.say().hareket === cr && await goster(pt, '#kfForm'), await metin(pt, '.kf-form-hata'));
       await pt.context().close();
-    }
-    // 7d. mobil: toast alt eylem çubuğunu örtmez, tıklamayı engellemez
-    {
-      const pm = await sayfa(browser, S10, { width: 390, height: 844 }, { dokunmatik: true });
-      await git(pm, 'kasa_fisleri.php?kasa=' + KID);
-      await pm.evaluate(() => sessionStorage.setItem('kasa_toast', 'Cari Tahsilat kaydedildi · KTH-2026-000999 — uyarı metni uzun uzun'));
-      await pm.reload({ waitUntil: 'load' }); await bekle(250);
-      const t = await pm.evaluate(() => {
-        const to = document.querySelector('.ks-toast'), bar = document.querySelector('.ks-eylem-bar'), tr = to.getBoundingClientRect(), br = bar.getBoundingClientRect(), btn = bar.querySelector('[data-ks-form="cari_tahsilat"]'), r = btn.getBoundingClientRect();
-        const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        return { gorunur: !to.hidden && tr.height > 0, toastAlt: Math.round(tr.bottom), barUst: Math.round(br.top), pe: getComputedStyle(to).pointerEvents, tik: el === btn || btn.contains(el) };
-      });
-      ok('mobil toast (390): alt eylem çubuğunun ÜSTÜNDE, pointer-events none; Tahsilat düğmesi elementFromPoint ile tıklanabilir', t.gorunur && t.toastAlt <= t.barUst && t.pe === 'none' && t.tik, JSON.stringify(t));
-      await shot(pm, 'mobil_toast');
-      await pm.context().close();
     }
     // 7e. aktif/pasif anahtarı: istek sürerken devre dışı, hata dönerse eski hâline
     {

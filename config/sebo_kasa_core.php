@@ -16,6 +16,7 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_r
 
 require_once __DIR__ . '/sebo_palet_core.php';   // ortak doğrulayıcılar + kart çözümü
 
+const SEBO_KASA_ETKIN_SQL = "(h.etkisiz = 0 OR h.belge_tipi = 'KV')";   // ETKISIZ virman satırı karşı kasanın girişidir
 const SEBO_KASA_ISTEK_AZAMI = 1000;   // tek istekte en çok hareket (ajan 500'lük sayfa gönderir)
 const SEBO_KASA_SAYFA = 200;          // ekranda sayfa başına hareket
 
@@ -226,7 +227,8 @@ function sebo_kasa_bakiye_anlamli(array $f): bool
 
 /**
  * Liste (kasa defteri): tarih + REF sırasıyla. Toplam giren/çıkan; devir = başlangıçtan ÖNCEKİ etkin hareketlerin giren − çıkan'ı;
- * yürüyen bakiye = devir + bu sayfadan önceki satırlar + satırın kendisi. İptal, SEBO'da silinen ve ETKISIZ hareketler toplam/bakiye DIŞI.
+ * yürüyen bakiye = devir + bu sayfadan önceki satırlar + satırın kendisi. İptal ve SEBO'da silinen hareketler toplam/bakiye DIŞI; ETKISIZ hareket yalnız
+ * virmanın karşı kasadaki satırıysa (KV) sayılır: o kasaya giren para yalnız bu satırdadır.
  * @return array{satirlar:list<array<string,mixed>>,toplam:array{adet:int,giren:float,cikan:float},adet:int,devir:?float,bakiye_bas:?float}
  */
 function sebo_kasa_liste(PDO $pdo, array $f): array
@@ -248,7 +250,7 @@ function sebo_kasa_liste(PDO $pdo, array $f): array
     if (!$f['silinen']) $w[] = 'h.silindi = 0';
     $w = array_merge($kasaW, $w); $p = array_merge($kasaP, $p);
     $where = $w ? 'WHERE ' . implode(' AND ', $w) : '';
-    $etkin = ($w ? ' AND' : ' WHERE') . ' h.iptal = 0 AND h.silindi = 0 AND h.etkisiz = 0';
+    $etkin = ($w ? ' AND' : ' WHERE') . ' h.iptal = 0 AND h.silindi = 0 AND ' . SEBO_KASA_ETKIN_SQL;
     $say = $pdo->prepare("SELECT COUNT(*) FROM sebo_kasa_hareketleri h $where");
     $say->execute($p);
     $adet = (int)$say->fetchColumn();
@@ -260,7 +262,7 @@ function sebo_kasa_liste(PDO $pdo, array $f): array
     $ofs = ($f['sayfa'] - 1) * SEBO_KASA_SAYFA;
     $devir = $bakiyeBas = null;
     if (sebo_kasa_bakiye_anlamli($f)) {
-        $dw = array_merge($kasaW, ['h.iptal = 0', 'h.silindi = 0', 'h.etkisiz = 0']);
+        $dw = array_merge($kasaW, ['h.iptal = 0', 'h.silindi = 0', SEBO_KASA_ETKIN_SQL]);
         $dp = $kasaP;
         if ($f['bas'] !== '') { $dw[] = 'h.tarih < ?'; $dp[] = $f['bas']; }
         else $dw[] = '1 = 0';
@@ -269,8 +271,8 @@ function sebo_kasa_liste(PDO $pdo, array $f): array
         $devir = (float)$st->fetchColumn();
         $bakiyeBas = $devir;
         if ($ofs > 0) {
-            $st = $pdo->prepare("SELECT COALESCE(SUM(x.g),0) - COALESCE(SUM(x.c),0) FROM (SELECT CASE WHEN h.iptal = 0 AND h.etkisiz = 0 THEN h.giren ELSE 0 END AS g,
-                CASE WHEN h.iptal = 0 AND h.etkisiz = 0 THEN h.cikan ELSE 0 END AS c FROM sebo_kasa_hareketleri h $where ORDER BY h.tarih, h.sebo_ref LIMIT $ofs) x");
+            $st = $pdo->prepare("SELECT COALESCE(SUM(x.g),0) - COALESCE(SUM(x.c),0) FROM (SELECT CASE WHEN h.iptal = 0 AND " . SEBO_KASA_ETKIN_SQL . " THEN h.giren ELSE 0 END AS g,
+                CASE WHEN h.iptal = 0 AND " . SEBO_KASA_ETKIN_SQL . " THEN h.cikan ELSE 0 END AS c FROM sebo_kasa_hareketleri h $where ORDER BY h.tarih, h.sebo_ref LIMIT $ofs) x");
             $st->execute($p);
             $bakiyeBas += (float)$st->fetchColumn();
         }
@@ -281,7 +283,7 @@ function sebo_kasa_liste(PDO $pdo, array $f): array
     if ($bakiyeBas !== null) {
         $b = $bakiyeBas;
         foreach ($satirlar as &$r) {
-            if ((int)$r['iptal'] === 0 && (int)$r['etkisiz'] === 0 && (int)$r['silindi'] === 0) $b += (float)($r['giren'] ?? 0) - (float)($r['cikan'] ?? 0);
+            if ((int)$r['iptal'] === 0 && ((int)$r['etkisiz'] === 0 || trim((string)$r['belge_tipi']) === 'KV') && (int)$r['silindi'] === 0) $b += (float)($r['giren'] ?? 0) - (float)($r['cikan'] ?? 0);
             $r['bakiye'] = $b;
         }
         unset($r);
