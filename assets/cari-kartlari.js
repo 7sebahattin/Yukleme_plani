@@ -44,6 +44,10 @@
     function trKucuk(s) {
         return String(s || '').replace(/İ/g, 'i').replace(/I/g, 'ı').toLowerCase().trim();
     }
+    // Bul › içerir/başlar: Türkçe harf ve ı/i farkı aranmaz ("cavus" → ÇAVUŞ); "eşit" harfi harfine kalır
+    function aramaSade(s) {
+        return trKucuk(s).replace(/\u0307/g, '').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c');
+    }
     function satirlar() {
         return Array.prototype.filter.call(tbody.querySelectorAll('tr[data-id]'), function (tr) { return !tr.hidden; });
     }
@@ -220,8 +224,9 @@
                 if (!ok) return;
                 var f = aktifFiltreler[k];
                 var td = tr.querySelector('td[data-col="' + k + '"]');
-                var v = trKucuk(td ? td.getAttribute('data-val') : '');
-                var q = trKucuk(f.metin);
+                var sade = f.mod === 'esit' ? trKucuk : aramaSade;
+                var v = sade(td ? td.getAttribute('data-val') : '');
+                var q = sade(f.metin);
                 if (f.mod === 'dolu') ok = v !== '';
                 else if (f.mod === 'bos') ok = v === '';
                 else if (f.mod === 'esit') ok = v === q;
