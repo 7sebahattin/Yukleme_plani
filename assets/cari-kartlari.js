@@ -44,6 +44,10 @@
     function trKucuk(s) {
         return String(s || '').replace(/İ/g, 'i').replace(/I/g, 'ı').toLowerCase().trim();
     }
+    // Bul › içerir/başlar: Türkçe harf ve ı/i farkı aranmaz ("cavus" → ÇAVUŞ); "eşit" harfi harfine kalır
+    function aramaSade(s) {
+        return trKucuk(s).replace(/\u0307/g, '').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c');
+    }
     function satirlar() {
         return Array.prototype.filter.call(tbody.querySelectorAll('tr[data-id]'), function (tr) { return !tr.hidden; });
     }
@@ -220,8 +224,9 @@
                 if (!ok) return;
                 var f = aktifFiltreler[k];
                 var td = tr.querySelector('td[data-col="' + k + '"]');
-                var v = trKucuk(td ? td.getAttribute('data-val') : '');
-                var q = trKucuk(f.metin);
+                var sade = f.mod === 'esit' ? trKucuk : aramaSade;
+                var v = sade(td ? td.getAttribute('data-val') : '');
+                var q = sade(f.metin);
                 if (f.mod === 'dolu') ok = v !== '';
                 else if (f.mod === 'bos') ok = v === '';
                 else if (f.mod === 'esit') ok = v === q;
@@ -473,9 +478,14 @@
                 var hksP = document.getElementById('ckPanelHks');
                 if (hksP) {
                     fetch('cari_kartlari.php?parca=hks&id=' + cardId, { headers: { 'X-Requested-With': 'fetch' } })
-                        .then(function (r) { return r.text(); })
+                        .then(function (r) { if (!r.ok) throw new Error('http' + r.status); return r.text(); })
                         .then(function (h) { hksP.innerHTML = h; })
-                        .catch(function () { hksYuklendi = false; });
+                        .catch(function () {
+                            // Yer tutucu (data-cr-hks-yukle) durur: sekmeye yeniden basınca tekrar denenir
+                            hksYuklendi = false;
+                            var nt = crHks.querySelector('.cari-hks-bekle');
+                            if (nt) { nt.textContent = 'HKS bildirimleri yüklenemedi. Yeniden denemek için sekmeye tekrar basın.'; nt.setAttribute('role', 'alert'); }
+                        });
                 }
             }
         }
@@ -484,7 +494,7 @@
             b.addEventListener('click', function () { sekmeAc(b.getAttribute('data-ck-tab')); });
             b.addEventListener('keydown', function (e) {
                 if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-                var aciklar = sekmeDugmeler.filter(function (x) { return !x.disabled; });
+                var aciklar = sekmeDugmeler.filter(function (x) { return !x.disabled && !x.hidden; });   // gizli sekme odak alamaz → klavye takılırdı
                 var i = aciklar.indexOf(b);
                 if (i < 0) return;
                 e.preventDefault();

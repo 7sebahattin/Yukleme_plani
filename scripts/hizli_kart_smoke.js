@@ -6,7 +6,7 @@
 // api_hizli_kart.php'de çalıştırır (dosya SQLite, stok_ui_e2e_setup.php "ornek": stok + cari şeması v611 kolonlarıyla). Canlı DB'ye dokunulmaz.
 // Her genişlikte (1440 · 768 · 390 dokunmatik + kısa 390x560): düğme → pencere; 400 ms sonra ölçüm: Kaydet/İptal ekranda ve tıklanabilir,
 // gövde kayar (kısa ekranda), yatay taşma yok, <768'de girdiler 16px; müstahsil vurgusu (açık + koyu); Esc kapatır; odak tuzağı;
-// alan hatası; çift gönderim tek istek; başarı → yeni karta gidilir, listede hızlı renkli satır + bildirim. Stok: HKS süzülen liste, dara zorunlu, "1,8".
+// alan hatası; çift gönderim tek istek; başarı → yeni karta gidilir, listede eksik işaretli satır + bildirim. Stok: HKS süzülen liste, dara zorunlu, "1,8".
 // Kimlikler algoritmayla üretilmiş SENTETİK değerlerdir.
 // =========================================================
 'use strict';
@@ -24,7 +24,7 @@ catch (e) {
 const ROOT = path.resolve(__dirname, '..');
 const { baslat } = require('./_stok_e2e_sunucu.js');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'hizli_kart_'));
-const SHOT = process.env.HK_SHOT || '';
+const SHOT = process.env.HK_SHOT || process.env.FATURA_SHOT || '';   // FATURA_SHOT: GitHub işi görüntüleri çıktı olarak saklar
 let fail = 0, n = 0;
 const ok = (ad, k, ip) => { n++; if (!k) fail++; console.log(ad.padEnd(104) + (k ? 'OK' : '*** FAIL' + (ip !== undefined ? '\n    → ' + ip : ''))); };
 const bekle = ms => new Promise(r => setTimeout(r, ms));
@@ -106,7 +106,7 @@ async function cariAkis(browser, srv, vp, dokunmatik, etiket, tcknNo) {
   await git(p, 'cari_kartlari.php');
   ok(`[${etiket}] Cari Kartları: ⚡ Hızlı ekle düğmesi görünür`, await p.locator('[data-hk-ac="cari"]:visible').count() === 1);
   if (vp.width < 768) ok(`[${etiket}] düğme ≥44px (dokunma hedefi)`, await p.$eval('[data-hk-ac="cari"]', e => e.getBoundingClientRect().height >= 44 && e.getBoundingClientRect().width >= 44));
-  ok(`[${etiket}] düğme "+ Yeni" ile aynı satırda, arama kutusu daralmadan (≥120px)`, await p.evaluate(() => { const d = document.querySelector('[data-hk-ac="cari"]'), y = document.querySelector('[data-cr-modal="kart"][title]'), a = document.getElementById('crArama'); return Math.abs(d.getBoundingClientRect().top - y.getBoundingClientRect().top) < 2 && a.getBoundingClientRect().width >= 120; }));
+  ok(`[${etiket}] düğme "F2 - Ekle" ile aynı araç çubuğunda, aynı yükseklikte, ekranın içinde`, await p.evaluate(() => { const d = document.querySelector('[data-hk-ac="cari"]'), y = document.getElementById('ckBtnEkle'), r = d.getBoundingClientRect(); return !!y && d.closest('.ck-tb-grup') === y.closest('.ck-tb-grup') && Math.abs(r.height - y.getBoundingClientRect().height) < 2 && r.left >= 0 && r.right <= document.documentElement.clientWidth + 1; }));
   ok(`[${etiket}] pencere açılır`, await pencereAc(p, 'cari'));
   const o = await olc(p);
   ok(`[${etiket}] Kaydet + İptal ekranda ve tıklanabilir`, o.kaydet.ekranda && o.kaydet.tiklanir && o.iptal.ekranda && o.iptal.tiklanir, JSON.stringify(o));
@@ -162,14 +162,16 @@ async function cariAkis(browser, srv, vp, dokunmatik, etiket, tcknNo) {
   ok(`[${etiket}] başarı → cari_kartlari.php?id=<yeni> açıldı`, id > 0, p.url());
   ok(`[${etiket}] bildirim "Hızlı eklendi — eksikleri Cari Kartları'ndan tamamlayın"`, /Hızlı eklendi — eksikleri Cari Kartları/.test(await bildirim(p)), await bildirim(p));
   const satir = await p.evaluate(i => {
-    const a = document.querySelector('a.cari-kart[href="cari_kartlari.php?id=' + i + '"]');
+    const a = document.querySelector('#ckListeGovde tr[data-id="' + i + '"]');
     if (!a) return null;
-    return { hizli: a.classList.contains('cari-kart--hizli'), data: a.getAttribute('data-hizli'), ad: (a.querySelector('.cari-kart-ad') || {}).textContent, gorunur: a.getClientRects().length > 0, bg: getComputedStyle(a).backgroundColor,
-      bant: !!document.querySelector('.cari-hizli-bant') && document.querySelector('.cari-hizli-bant').getClientRects().length > 0 };
+    const nk = a.querySelector('.ck-eksik-nokta'), d = document.getElementById('ckDetay'), pc = document.getElementById('ckPencere');
+    const bant = pc && !pc.hidden && d && d.getAttribute('data-id') === String(i) ? [...d.querySelectorAll('.ck-uyari--uyari')].find(u => /Hızlı eklendi/.test(u.textContent)) : null;
+    return { eksik: a.classList.contains('ck-satir--eksik'), data: a.getAttribute('data-hizli'), ad: a.getAttribute('data-unvan'), nokta: !!nk && nk.getClientRects().length > 0 && nk.getBoundingClientRect().width > 0,
+      ipucu: nk ? nk.getAttribute('title') : '', renk: nk ? getComputedStyle(nk).color : '', bant: !!bant && bant.getClientRects().length > 0 };
   }, id);
-  ok(`[${etiket}] listede yeni satır hızlı renkte (cari-kart--hizli + data-hizli=1)`, !!satir && satir.hizli && satir.data === '1' && satir.ad === unvan, JSON.stringify(satir));
-  if (vp.width >= 1024) ok(`[${etiket}] hızlı satır görünür ve ayrı zeminde (--cari-hizli-bg)`, !!satir && satir.gorunur && satir.bg === 'rgb(255, 244, 214)', JSON.stringify(satir));
-  else ok(`[${etiket}] dar ekranda detayda "hızlı eklendi" bandı görünür`, !!satir && satir.bant, JSON.stringify(satir));
+  ok(`[${etiket}] listede yeni satır eksik işaretli (ck-satir--eksik + data-hizli=1)`, !!satir && satir.eksik && satir.data === '1' && satir.ad === unvan, JSON.stringify(satir));
+  ok(`[${etiket}] satırda görünür turuncu nokta + eksik alan ipucu`, !!satir && satir.nokta && satir.renk === 'rgb(234, 88, 12)' && /Eksik bilgi: .*Doğum tarihi/.test(satir.ipucu), JSON.stringify(satir));
+  ok(`[${etiket}] yeni kartın penceresinde "Hızlı eklendi" bandı görünür`, !!satir && satir.bant, JSON.stringify(satir));
   await shot(p, 'cari_sonra_' + etiket);
   await p.context().close();
   return id;

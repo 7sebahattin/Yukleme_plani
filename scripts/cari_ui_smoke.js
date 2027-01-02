@@ -52,6 +52,8 @@ async function sayfa(browser, srv, vp, o) {
   return p;
 }
 const git = (p, yol) => p.goto(p.url0 + '/' + yol, { waitUntil: 'load' });
+// Süzgeç değişince form gönderilir: yeni sayfa GERÇEKTEN yüklenene dek bekle (waitForLoadState eski sayfa için hemen döner → yarış)
+const gezin = (p, eylem) => Promise.all([p.waitForNavigation({ waitUntil: 'load' }), eylem()]);
 const tasma = p => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 const goster = (p, s) => p.$eval(s, e => !!(e.getClientRects().length) && getComputedStyle(e).visibility !== 'hidden').catch(() => false);
 const metin = (p, s) => p.$eval(s, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
@@ -96,13 +98,13 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     await shot(p, 'kartlar_1440');
 
     // — Pasif kayıtları göster + Tip süzgeci + Bul penceresi —
-    await p.click('#ckPasifChk'); await p.waitForLoadState('load');
+    await gezin(p, () => p.click('#ckPasifChk'));
     ok('Pasif Kayıtları Göster → 13 satır (ESKİ MÜŞTERİ ÖRNEK LTD. pasif sınıfla)', (await say(p, '#ckListeGovde tr[data-id]')) === 13 && !!(await p.$('#ckListeGovde tr.ck-satir--pasif[data-aktif="0"]')));
-    await p.click('#ckPasifChk'); await p.waitForLoadState('load');
-    await p.selectOption('#ckTipSec', 'musteri'); await p.waitForLoadState('load');
+    await gezin(p, () => p.click('#ckPasifChk'));
+    await gezin(p, () => p.selectOption('#ckTipSec', 'musteri'));
     const musteriSay = await say(p, '#ckListeGovde tr[data-id]');
     ok('tip süzgeci: yalnız müşteri kartları', musteriSay > 0 && musteriSay < 12, musteriSay);
-    await p.selectOption('#ckTipSec', ''); await p.waitForLoadState('load');
+    await gezin(p, () => p.selectOption('#ckTipSec', ''));
 
     await p.click('#ckBtnBul');
     await kisaBekle(p, () => document.getElementById('ckBulDialog').open);
@@ -117,10 +119,10 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     await p.dblclick('#ckListeGovde tr[data-id="1"] td[data-col="unvan"]');
     ok('çift tık → kart penceresi açılır (ÖRNEK TARIM LTD., 8 sekme)', await detayBekle(p, 1) && (await p.inputValue('#ckUnvan')) === 'ÖRNEK TARIM LTD.' && (await p.$$eval('.ck-sekme-btn', l => l.length)) === 8);
     const postOnce = S1.sayi(/POST \/cari_kaydet/);
-    await p.focus('#ckKod');
+    await p.focus('#ckUnvan');   // Kodu kutusu salt okunur (kodu sistem verir) → düzenlenebilir ilk kutudan denenir
     await p.keyboard.press('Enter');
     await bekle(200);
-    ok('Enter tuşu formu KAYDETMEZ ve odağı sonraki kutuya taşır', S1.sayi(/POST \/cari_kaydet/) === postOnce && (await p.evaluate(() => document.activeElement && document.activeElement.id !== 'ckKod')));
+    ok('Enter tuşu formu KAYDETMEZ ve odağı sonraki kutuya taşır', S1.sayi(/POST \/cari_kaydet/) === postOnce && (await p.evaluate(() => { const a = document.activeElement; return !!a && a.id !== 'ckUnvan' && a.matches('input, select') && !a.readOnly && !!a.closest('#ckKartForm'); })));
 
     // — Ek Bilgiler sekmesi: Bakiyeler + Ekstre filtreleri —
     await p.click('.ck-sekme-btn[data-ck-tab="ek"]');
@@ -135,7 +137,7 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     await kisaBekle(p, () => document.querySelectorAll('#crPanelEkstre tbody tr[data-id]').length === 3);
     ok('ekstre: tür=Tahsilat → 3 satır', (await say(p, '#crPanelEkstre tbody tr[data-id]')) === 3);
     await p.selectOption('#crEkstreForm select[name="tur"]', '');
-    await kisaBekle(p, () => document.querySelectorAll('#crPanelEkstre tbody tr[data-id]').length === satirTRY);
+    await kisaBekle(p, n => document.querySelectorAll('#crPanelEkstre tbody tr[data-id]').length === n, satirTRY);
     await p.check('#crPanelEkstre input[name="iptal"]');
     ok('ekstre: "İptalleri göster" → iptal satırı görünür', await kisaBekle(p, () => document.querySelectorAll('#crPanelEkstre tbody tr.cari-iptal').length === 1));
     await p.uncheck('#crPanelEkstre input[name="iptal"]');
@@ -255,7 +257,8 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     ok('yeni fiş listede (TEST NAKLİYAT 2.500,00 ₺ NAKİT)', await f.$$eval('table.cari-tablo tbody tr', l => l.some(r => /NAKLİYAT/.test(r.textContent) && /2\.500,00/.test(r.textContent) && /NAKİT/.test(r.textContent))));
     ok('DB: Test Nakliyat (cari 3) TRY bakiyesi 42.000,00 A → 44.500,00 A (tahsilat Alacak yazar)', S2.say().bakiye['3'].TRY === -4450000, S2.say().bakiye['3'].TRY);
     // listeden iptal
-    await f.click('table.cari-tablo tbody tr:has-text("NAKİT") .cari-iptal-dugme');
+    // Cari + tutarla seç: örnek verideki 29 Ekim nakit tahsilatı yılın başında ileri tarihli olur ve listede üste çıkar
+    await f.click('table.cari-tablo tbody tr:has-text("TEST NAKLİYAT"):has-text("2.500,00"):has-text("NAKİT") .cari-iptal-dugme');
     ok('listeden İptal: modal özet (cari + tutar)', await modalAcik(f, 'crModalIptal') && /TEST NAKLİYAT/.test(await metin(f, '#crModalIptal .cari-iptal-ozet')) && /2\.500,00/.test(await metin(f, '#crModalIptal .cari-iptal-ozet')), await metin(f, '#crModalIptal .cari-iptal-ozet'));
     await f.fill('#crModalIptal textarea[name="neden"]', 'E2E fiş iptali');
     n0 = S2.sayi(/POST \/cari_kaydet/);
@@ -504,8 +507,8 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     const S9 = await ortam('ek'); sunucular.push(S9);
     const e = await sayfa(browser, S9, { width: 1440, height: 900 });
     await git(e, 'cari_kartlari.php');
-    const eksikSatir = await e.$$eval('#ckListeGovde tr.ck-satir--eksik', l => l.map(x => x.getAttribute('title') || ''));
-    ok('liste: 2 eksik/hızlı kart sarı vurgulu + eksik listesi tooltip', eksikSatir.length === 2 && eksikSatir.some(m => /TCKN, Telefon, Doğum tarihi/.test(m)) && eksikSatir.some(m => /Vergi no \(VKN\)/.test(m)), JSON.stringify(eksikSatir));
+    const eksikSatir = await e.$$eval('#ckListeGovde tr.ck-satir--eksik', l => l.map(x => { const nk = x.querySelector('.ck-eksik-nokta'); return nk && nk.getClientRects().length ? nk.getAttribute('title') || '' : ''; }));
+    ok('liste: 2 eksik/hızlı kartta görünür turuncu nokta + eksik listesi tooltip', eksikSatir.length === 2 && eksikSatir.some(m => /TCKN, Telefon, Doğum tarihi/.test(m)) && eksikSatir.some(m => /Vergi no \(VKN\)/.test(m)), JSON.stringify(eksikSatir));
     await e.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
     ok('koyu tema: taşma yok', (await tasma(e)) <= 0);
     await e.evaluate(() => document.documentElement.removeAttribute('data-theme'));
