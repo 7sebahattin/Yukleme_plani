@@ -456,6 +456,34 @@ function sunucuBaslat() {
       && baslikEur.join('|') === 'Fiyat (EUR)|Tutar (EUR)' && kurEur === '' && tlEur === 'kur yok',
       JSON.stringify({ baslikOnce, baslikSonra, kurSonra, tutarMetin, baslikEur, kurEur, tlEur }));
 
+    // 13. Döviz değişince fiyatı yenilenen satırın fiyat kutusu açık ve koyu temada belirgin vurgulanır
+    const vurguOlc = async (p, koyu) => {
+      await p.evaluate((dk) => {
+        document.documentElement.setAttribute('data-theme', dk ? 'dark' : 'light');
+        const ilk = document.querySelector('input[data-sfh="fiyat"]');
+        ilk.classList.add('im-fiyat-yenilendi');
+        ilk.setAttribute('data-sfh-yenilendi', '1');
+      }, koyu);
+      await p.waitForTimeout(200);
+      return p.evaluate(() => {
+        const [ilk, iki] = Array.from(document.querySelectorAll('input[data-sfh="fiyat"]'));
+        const s1 = getComputedStyle(ilk), s2 = getComputedStyle(iki);
+        return { bgFark: s1.backgroundColor !== s2.backgroundColor, kenarFark: s1.borderColor !== s2.borderColor, renk: s1.color, bg: s1.backgroundColor };
+      });
+    };
+    const acikV = await vurguOlc(page, false);
+    const koyuV = await vurguOlc(page, true);
+    await mobPage.goto(url + '/taslak', { waitUntil: 'networkidle' });
+    const mobV = await mobPage.evaluate(() => {
+      const [ilk, iki] = Array.from(document.querySelectorAll('input[data-sfh="fiyat"]'));
+      ilk.classList.add('im-fiyat-yenilendi');
+      const td1 = getComputedStyle(ilk.closest('td')), td2 = getComputedStyle(iki.closest('td'));
+      return { tdFark: td1.borderColor !== td2.borderColor || td1.backgroundColor !== td2.backgroundColor, tasma: document.documentElement.scrollWidth <= window.innerWidth + 1 };
+    });
+    ok('fiyatı yenilenen satır vurgusu açık, koyu tema ve mobilde belirgin ve taşmaz',
+      (acikV.bgFark || acikV.kenarFark) && (koyuV.bgFark || koyuV.kenarFark) && koyuV.renk !== koyuV.bg && mobV.tdFark && mobV.tasma,
+      JSON.stringify({ acikV, koyuV, mobV }));
+
     await mobCtx.close();
   } finally {
     await browser.close();

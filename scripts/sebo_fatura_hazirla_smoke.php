@@ -641,6 +641,119 @@ ok('T6: iki yüklemeli faturada yükleme ekleme ve çıkarma seçilen dövizi si
 $sil620($tCok);
 foreach (['sebo_yukleme_fisleri' => 'sebo_ref IN (531, 532)', 'sebo_yukleme_detaylari' => 'belge_ref IN (531, 532)', 'sebo_ihracat_faturalari' => 'sebo_ref IN (630, 631, 636)'] as $tb => $k) $db->exec("DELETE FROM $tb WHERE $k");
 
+echo "\n=== 3e. Döviz değişince fiyat yenilenirse ikinci Kaydet onayı ===\n";
+// Test verisi: dövizsiz yükleme 535 (ürün 5, ambalaj 7), cari 90 için TL (dov_ref=1) son satış fiyatı 42.5, EUR (dov_ref=3) son satış fiyatı yok
+$yk->execute([535, $dun, 'AY-535', 1, 50, 520, 20, 500, '34 TST 535', null, null, 0, 'h535', $simdi, $simdi, $simdi]);
+$ykd->execute([5351, 535, 1, 5, 7, 50, 520, 20, 500]);
+$sql('UPDATE sebo_yukleme_fisleri SET dov_ref = NULL, dov_kuru = NULL, sube_ref = 1 WHERE sebo_ref = 535');
+$f->execute([638, $dun, 'IF-638', 21250, 10000, $simdi, $simdi, $simdi]);
+$sql("UPDATE sebo_ihracat_faturalari SET dov_ref = 1, dov_kodu = 'TL', dov_kuru = 1, cari_ref = 90 WHERE sebo_ref = 638");
+$db->exec("INSERT INTO sebo_ihracat_fatura_detaylari (sebo_ref, belge_ref, satir_no, stok_ref, ambalaj_ref, palet, adet, darali, dara, safi, fire, net, fiyat, tutar, yukleme_ref) VALUES (6381, 638, 1, 5, 7, 1, 50, 520, 20, 500, 0, 500, 42.5, 21250, 501)");
+$f->execute([639, $dun, 'IF-639', 1000, 500, $simdi, $simdi, $simdi]);
+$sql("UPDATE sebo_ihracat_faturalari SET dov_ref = 3, dov_kodu = 'EUR', dov_kuru = 39.5, cari_ref = 91 WHERE sebo_ref = 639");
+
+// 1) "son" fiyatlı taslakta döviz USD -> TL değişti: fiyat 42.5'e yenilenir, kuyrukta iş yok, durum "taslak", mesaj + vurgu görünür
+$tYen = sfh_taslak_olustur($db, 535, 1);
+$xYen0 = sfh_taslak_getir($db, $tYen);
+$sYenId = (int)$xYen0['satirlar'][0]['id'];
+$sql("UPDATE sebo_fatura_taslaklari SET dov_ref = 2, dov_kodu = 'USD', dov_kuru = 38 WHERE id = ?", [$tYen]);
+$sql("UPDATE sebo_fatura_taslak_satirlari SET fiyat = 1.1, tutar = 550, fiyat_kaynak = 'son' WHERE id = ?", [$sYenId]);
+$nYen1 = $isler();
+$sidYen = 'sfhyen' . getmypid();
+$rYen1 = $uc(['islem' => 'kaydet', 'id' => (string)$tYen, 'tarih' => $dun, 'dov_ref' => '1', 'dov_kuru' => '1', 'aciklama' => '', 'damga' => sfh_taslak_damga(sfh_taslak_getir($db, $tYen))], ['sid' => $sidYen]);
+$xYen1 = sfh_taslak_getir($db, $tYen);
+$gYen1 = $sayfa(['get' => ['taslak' => (string)$tYen], 'sid' => $sidYen])['govde'];
+$gYen1Sonra = $sayfa(['get' => ['taslak' => (string)$tYen], 'sid' => $sidYen])['govde'];
+ok('3e.1: "son" fiyatlı taslakta döviz değişince fiyat yenilenir, kuyrukta iş yok ve durum "taslak" kalır',
+    $isler() === $nYen1
+    && $xYen1['taslak']['durum'] === 'taslak'
+    && abs((float)$xYen1['satirlar'][0]['fiyat'] - 42.5) < 0.0001
+    && $xYen1['satirlar'][0]['fiyat_kaynak'] === 'son'
+    && $mesaj($rYen1) === 'Kaydedildi. Döviz değiştiği için satış fiyatı yenilendi. Fiyatı kontrol edip yeniden Kaydet\'e basın; fatura o zaman SEBO\'ya yazılır.'
+    && str_contains($gYen1, 'im-fiyat-yenilendi')
+    && str_contains($gYen1, 'data-sfh-yenilendi="1"')
+    && !str_contains($gYen1Sonra, 'im-fiyat-yenilendi'),
+    $mesaj($rYen1) . ' | durum=' . $xYen1['taslak']['durum'] . ' | fiyat=' . var_export($xYen1['satirlar'][0]['fiyat'], true));
+
+// 2) Aynı taslakta ikinci Kaydet (döviz değişmeden): kuyrukta tam 1 iş var, fiyat ekranda görünen 42.5
+$rYen2 = $kaydet($tYen, []);
+$xYen2 = sfh_taslak_getir($db, $tYen);
+$qYen2 = $sql('SELECT * FROM sebo_duzeltmeler WHERE hedef_ref = ? ORDER BY id DESC LIMIT 1', [-$tYen])->fetchAll(PDO::FETCH_ASSOC)[0] ?? null;
+$ykYen2 = $qYen2 ? json_decode((string)$qYen2['gonderim_yuku'], true) : null;
+ok('3e.2: aynı taslakta ikinci Kaydet kuyruğa tam 1 iş koyar ve ekrandaki yeni fiyatı gönderir',
+    $isler() === $nYen1 + 1
+    && $xYen2['taslak']['durum'] === 'gidiyor'
+    && $ykYen2 !== null && abs((float)$ykYen2['satirlar'][0]['fiyat'] - 42.5) < 0.0001,
+    $mesaj($rYen2) . ' | yuk=' . json_encode($ykYen2['satirlar'][0] ?? null));
+$sil620($tYen);
+
+// 3) Yeni dövizde (EUR) son satış fiyatı yok: fiyat boşalır, iş gitmez, durum "taslak"
+$tBosYen = sfh_taslak_olustur($db, 535, 1);
+$xBosYen0 = sfh_taslak_getir($db, $tBosYen);
+$sBosYenId = (int)$xBosYen0['satirlar'][0]['id'];
+$sql("UPDATE sebo_fatura_taslaklari SET dov_ref = 1, dov_kodu = 'TL', dov_kuru = 1 WHERE id = ?", [$tBosYen]);
+$sql("UPDATE sebo_fatura_taslak_satirlari SET fiyat = 42.5, tutar = 21250, fiyat_kaynak = 'son' WHERE id = ?", [$sBosYenId]);
+$nYen3 = $isler();
+$rYen3 = $kaydet($tBosYen, ['dov_ref' => '3', 'dov_kuru' => '39,5']);
+$xBosYen1 = sfh_taslak_getir($db, $tBosYen);
+ok('3e.3: yeni dövizde son fiyat yoksa fiyat boşalır, kuyruğa iş gitmez ve uyarı mesajı çıkar',
+    $isler() === $nYen3
+    && $xBosYen1['taslak']['durum'] === 'taslak'
+    && $xBosYen1['satirlar'][0]['fiyat'] === null
+    && $xBosYen1['satirlar'][0]['fiyat_kaynak'] === 'yok'
+    && str_contains($mesaj($rYen3), 'Döviz değiştiği için satış fiyatı yenilendi.'),
+    $mesaj($rYen3));
+$sil620($tBosYen);
+
+// 4) Bütün fiyatlar elle: döviz değişse de ilk Kaydet'te gider, elle fiyat korunur
+$tElleYen = sfh_taslak_olustur($db, 535, 1);
+$xElleYen0 = sfh_taslak_getir($db, $tElleYen);
+$sElleYenId = (int)$xElleYen0['satirlar'][0]['id'];
+$sql("UPDATE sebo_fatura_taslaklari SET dov_ref = 2, dov_kodu = 'USD', dov_kuru = 38 WHERE id = ?", [$tElleYen]);
+$sql("UPDATE sebo_fatura_taslak_satirlari SET fiyat = 55.0, tutar = 27500, fiyat_kaynak = 'elle' WHERE id = ?", [$sElleYenId]);
+$nYen4 = $isler();
+$rYen4 = $kaydet($tElleYen, ['dov_ref' => '1', 'dov_kuru' => '1']);
+$xElleYen1 = sfh_taslak_getir($db, $tElleYen);
+$qYen4 = $sql('SELECT * FROM sebo_duzeltmeler WHERE hedef_ref = ? ORDER BY id DESC LIMIT 1', [-$tElleYen])->fetchAll(PDO::FETCH_ASSOC)[0] ?? null;
+$ykYen4 = $qYen4 ? json_decode((string)$qYen4['gonderim_yuku'], true) : null;
+ok('3e.4: bütün fiyatlar elle ise döviz değişse de ilk Kaydet\'te gider ve fiyatlar korunur',
+    $isler() === $nYen4 + 1
+    && $xElleYen1['taslak']['durum'] === 'gidiyor'
+    && abs((float)$xElleYen1['satirlar'][0]['fiyat'] - 55.0) < 0.0001
+    && $ykYen4 !== null && abs((float)$ykYen4['satirlar'][0]['fiyat'] - 55.0) < 0.0001,
+    $mesaj($rYen4));
+$sil620($tElleYen);
+
+// 5) Döviz değişmeden Kaydet ("son" fiyatlı): bugünkü gibi ilk Kaydet'te gider
+$tAyniDov = sfh_taslak_olustur($db, 535, 1);
+$xAyni0 = sfh_taslak_getir($db, $tAyniDov);
+$sAyniId = (int)$xAyni0['satirlar'][0]['id'];
+$sql("UPDATE sebo_fatura_taslaklari SET dov_ref = 1, dov_kodu = 'TL', dov_kuru = 1 WHERE id = ?", [$tAyniDov]);
+$sql("UPDATE sebo_fatura_taslak_satirlari SET fiyat = 42.5, tutar = 21250, fiyat_kaynak = 'son' WHERE id = ?", [$sAyniId]);
+$nYen5 = $isler();
+$rYen5 = $kaydet($tAyniDov, []);
+$xAyni1 = sfh_taslak_getir($db, $tAyniDov);
+ok('3e.5: döviz değişmeden Kaydet bugünkü gibi ilk Kaydet\'te gider',
+    $isler() === $nYen5 + 1 && $xAyni1['taslak']['durum'] === 'gidiyor',
+    $mesaj($rYen5));
+$sil620($tAyniDov);
+
+// 6) SEBO'ya yazma kapalıyken döviz değişip fiyat yenilenirse mesajın son cümlesi çıkmaz
+$tKapali = sfh_taslak_olustur($db, 535, 1);
+$xKap0 = sfh_taslak_getir($db, $tKapali);
+$sKapId = (int)$xKap0['satirlar'][0]['id'];
+$sql("UPDATE sebo_fatura_taslaklari SET dov_ref = 2, dov_kodu = 'USD', dov_kuru = 38 WHERE id = ?", [$tKapali]);
+$sql("UPDATE sebo_fatura_taslak_satirlari SET fiyat = 1.1, tutar = 550, fiyat_kaynak = 'son' WHERE id = ?", [$sKapId]);
+$sql("UPDATE sebo_gonderim_ayar SET deger = '0' WHERE anahtar = 'ihracat_fatura_oto'");
+$rKap = $kaydet($tKapali, ['dov_ref' => '1', 'dov_kuru' => '1']);
+$sql("UPDATE sebo_gonderim_ayar SET deger = '1' WHERE anahtar = 'ihracat_fatura_oto'");
+ok('3e.6: SEBO\'ya yazma kapalıysa yenilenme mesajında SEBO cümlesi çıkmaz',
+    $mesaj($rKap) === 'Kaydedildi. Döviz değiştiği için satış fiyatı yenilendi.',
+    $mesaj($rKap));
+$sil620($tKapali);
+
+foreach (['sebo_yukleme_fisleri' => 'sebo_ref = 535', 'sebo_yukleme_detaylari' => 'belge_ref = 535', 'sebo_ihracat_fatura_detaylari' => 'belge_ref = 638', 'sebo_ihracat_faturalari' => 'sebo_ref IN (638, 639)'] as $tb => $k) $db->exec("DELETE FROM $tb WHERE $k");
+
 $sql('UPDATE sebo_ihracat_faturalari SET ' . implode(', ', array_map(static fn(string $k): string => "$k = ?", array_keys($f600))) . ' WHERE sebo_ref = 600', array_values($f600));
 $sql('UPDATE sebo_ihracat_faturalari SET iptal = 0 WHERE sebo_ref = 600');
 // Bölüm iz bırakmaz: ihracat_maliyet_pencere_smoke.js bu veritabanındaki 3 numaralı taslağı açar

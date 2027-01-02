@@ -317,6 +317,10 @@ if ($taslakId > 0) {
     app_session_start();
     $geriRaw = $_SESSION['sfh_girdi'] ?? null;
     unset($_SESSION['sfh_girdi']);
+    $yenFiyatRaw = $_SESSION['sfh_yenilenen_fiyat'] ?? null;
+    unset($_SESSION['sfh_yenilenen_fiyat']);
+    $yenFiyatSatir = is_array($yenFiyatRaw) && (int)($yenFiyatRaw['id'] ?? 0) === $taslakId && is_array($yenFiyatRaw['satirlar'] ?? null)
+        ? array_flip(array_map('intval', $yenFiyatRaw['satirlar'])) : [];
     $geriGecerli = is_array($geriRaw) && (int)($geriRaw['id'] ?? 0) === $taslakId && is_array($geriRaw['g'] ?? null);
     $geri = $geriGecerli ? $geriRaw['g'] : null;
     $geriDegisti = $geriGecerli && !empty($geriRaw['degisti']);
@@ -526,7 +530,7 @@ if ($taslakId > 0) {
             . '<td class="sayi im-h-uc">' . h($kg($s['palet'])) . '</td><td class="sayi im-h-uc">' . h($kg($s['adet'])) . '</td><td class="sayi im-h-uc">' . h($kg($s['safi'])) . '</td>'
             . '<td class="sayi im-h-giris im-h-fire"><input class="im-giris im-giris-fire" type="text" inputmode="decimal" name="fire[' . $sid . ']" data-sfh="fire" aria-label="Fire" value="' . h($gv('fire', $sid, $fireDb)) . '"' . $dis . '>' . $kayitliNot('fire', $sid, $fireDb) . '</td>'
             . '<td class="sayi im-h-fkg" data-sfh="net">' . h($kg($s['net'])) . '</td>'
-            . '<td class="sayi im-h-giris im-h-fiyat"><input class="im-giris im-giris-fiyat" type="text" inputmode="decimal" name="fiyat[' . $sid . ']" data-sfh="fiyat" aria-label="Fiyat" value="' . h($gv('fiyat', $sid, $fiyatDb)) . '"' . $dis . '>'
+            . '<td class="sayi im-h-giris im-h-fiyat"><input class="im-giris im-giris-fiyat' . (isset($yenFiyatSatir[$sid]) ? ' im-fiyat-yenilendi' : '') . '" type="text" inputmode="decimal" name="fiyat[' . $sid . ']" data-sfh="fiyat"' . (isset($yenFiyatSatir[$sid]) ? ' data-sfh-yenilendi="1"' : '') . ' aria-label="Fiyat" value="' . h($gv('fiyat', $sid, $fiyatDb)) . '"' . $dis . '>'
             . '<span class="im-kaynak-alt">' . h($kaynakEtiket) . '</span>' . $kayitliNot('fiyat', $sid, $fiyatDb) . '</td>'
             . '<td class="sayi im-h-giris im-h-tutar"><input class="im-giris im-giris-tutar" type="text" inputmode="decimal" name="tutar[' . $sid . ']" data-sfh="tutar" aria-label="Tutar" value="' . h($gv('tutar', $sid, $tutarDb)) . '"' . $dis . '>'
             . '<input type="hidden" name="tutar_elle[' . $sid . ']" data-sfh="tutar_elle" value="' . h($gv('tutar_elle', $sid, $tutarEsas($s['tutar'], (float)$s['net'], $s['fiyat']))) . '">' . $kayitliNot('tutar', $sid, $tutarDb) . '</td>'

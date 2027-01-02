@@ -1368,10 +1368,11 @@ function sfh_girdi(array $taslak, array $p, ?array $dovizler = null, bool $dovKi
 /**
  * Elle düzeltmeleri kaydeder (değişen fiyat → kaynak "elle").
  * A3.1 (K7): $damga verilirse işlem (transaction) içinde taslak satırı kilitlenerek karşılaştırılır; uyuşmazsa SfhTaslakDegistiException.
+ * @return list<int> döviz değişikliği yüzünden fiyatı formdan gelen fiyattan farklılaşan satır kimlikleri
  */
-function sfh_taslak_kaydet(PDO $pdo, int $id, array $post, int $uid, ?string $damga = null): void
+function sfh_taslak_kaydet(PDO $pdo, int $id, array $post, int $uid, ?string $damga = null): array
 {
-    [$eskiB, $yeniB, $degisen] = db_tx($pdo, static function (PDO $pdo) use ($id, $post, $uid, $damga): array {
+    [$eskiB, $yeniB, $degisen, $yenilenenSatirlar] = db_tx($pdo, static function (PDO $pdo) use ($id, $post, $uid, $damga): array {
         $stB = $pdo->prepare('SELECT * FROM sebo_fatura_taslaklari WHERE id = ?' . db_for_update($pdo));
         $stB->execute([$id]);
         $b = $stB->fetch(PDO::FETCH_ASSOC);
@@ -1440,15 +1441,20 @@ function sfh_taslak_kaydet(PDO $pdo, int $id, array $post, int $uid, ?string $da
                 'fire' => $y['fire'], 'net' => $y['net'], 'fiyat' => $y['fiyat'], 'tutar' => $y['tutar'],
                 'fiyat_kaynak' => $fiyatDegisti ? ($y['fiyat'] === null ? 'yok' : 'elle') : (string)$s['fiyat_kaynak']];
         }
+        $yenilenenSatirlar = [];
         // Döviz değişince son satış fiyatı önerileri eski dövizden kalmasın; elle yazılan (ya da SEBO'dan gelen) fiyat silinmesin.
         if ($dovDegisti) {
             $yeniSatis = sfh_son_satis_fiyatlari($pdo, $b['cari_ref'] === null ? null : (int)$b['cari_ref'], $g['baslik']['dov_ref'], array_column($satirlar, 'stok_ref'));
             foreach ($satirlar as &$s) {
                 if ($s['fiyat_kaynak'] !== 'son' && $s['fiyat_kaynak'] !== 'yok') continue;
+                $onceki = $s['fiyat'];
                 $f = $yeniSatis[$s['stok_ref'] . '|' . $s['ambalaj_ref']] ?? $yeniSatis[$s['stok_ref'] . '|*'] ?? null;
-                $s['fiyat'] = $f === null ? null : round($f, 4);
-                $s['tutar'] = $s['fiyat'] === null ? null : sfh_tutar((float)$s['net'], $s['fiyat']);
-                $s['fiyat_kaynak'] = $f === null ? 'yok' : 'son';
+                $yeniFiyat = $f === null ? null : round($f, 4);
+                $fiyatFarkli = ($onceki === null) !== ($yeniFiyat === null) || ($yeniFiyat !== null && abs((float)$onceki - $yeniFiyat) > 0.00005);
+                $s['fiyat'] = $yeniFiyat;
+                $s['tutar'] = $yeniFiyat === null ? null : sfh_tutar((float)$s['net'], $yeniFiyat);
+                $s['fiyat_kaynak'] = $yeniFiyat === null ? 'yok' : 'son';
+                if ($fiyatFarkli) $yenilenenSatirlar[] = (int)$s['id'];
             }
             unset($s);
         }
@@ -1481,9 +1487,10 @@ function sfh_taslak_kaydet(PDO $pdo, int $id, array $post, int $uid, ?string $da
                 }
             }
         }
-        return [$eskiB, $yeniB, $degisen];
+        return [$eskiB, $yeniB, $degisen, $yenilenenSatirlar];
     });
     if (function_exists('audit_log_event')) audit_log_event('update', SFH_AUDIT, $id, $eskiB, $yeniB + ['degisen_satir' => $degisen]);
+    return $yenilenenSatirlar;
 }
 
 /**

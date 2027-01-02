@@ -91,7 +91,16 @@ try {
 
         case 'kaydet':
             $damga = is_string($_POST['damga'] ?? null) ? trim($_POST['damga']) : '';
-            sfh_taslak_kaydet($pdo, $id, $_POST, $uid, $damga);
+            $yenilenen = sfh_taslak_kaydet($pdo, $id, $_POST, $uid, $damga);
+            if ($yenilenen) {
+                app_session_start();
+                $_SESSION['sfh_yenilenen_fiyat'] = ['id' => $id, 'satirlar' => $yenilenen];
+                $t = sfh_taslak_getir($pdo, $id);
+                $yazilir = $t !== null && sfy_kaydet_can($pdo, $t['taslak']);
+                $mesaj = 'Kaydedildi. Döviz değiştiği için satış fiyatı yenilendi.'
+                    . ($yazilir ? ' Fiyatı kontrol edip yeniden Kaydet\'e basın; fatura o zaman SEBO\'ya yazılır.' : '');
+                $git('success', $mesaj, $taslakSayfa($id));
+            }
             $maliyetFarkOnay = ($_POST['maliyet_fark_onay'] ?? '') === '1';
             [$tip, $mesaj] = sfy_kaydedince($pdo, $id, $uid, $maliyetFarkOnay);
             $git($tip, $mesaj, $taslakSayfa($id));
