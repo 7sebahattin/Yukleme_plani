@@ -20,6 +20,7 @@ function js(array $r): array { $j = json_decode(trim($r['govde']), true); return
 function baslik(array $r, string $ad): ?string { foreach ($r['basliklar'] as $b) if (stripos($b, $ad . ':') === 0) return trim(substr($b, strlen($ad) + 1)); return null; }
 function sayilar(): array { return [say('fatura_belgeler'), say('fatura_satirlar'), say('stok_fisler'), say('stok_hareketler'), say('cari_hareketler')]; }
 $Y = date('Y'); $bugun = date('Y-m-d');
+$gun = $bugun;   // belge tarihi bugündür: sabit "Kasım" tarihi, yılbaşından 11 Kasım'a kadar "geriye tarihli numara" kuralına takılırdı
 
 echo "=== 1. Şema / tohum / 503 kapısı ===\n";
 ok('kurulum öncesi fatura_hazir() = false', !fatura_hazir($db));
@@ -117,7 +118,7 @@ $MUS2 = $cari('Deneme Gıda A.Ş.', 'musteri', 'TRY');
 $PCARI = $cari('Pasif Cari Ltd.', 'musteri', 'TRY');
 cari_kart_durum($db, $PCARI, false, 1);
 $ALIS_N = fatura_stok_neden_id($db, 'giris', 'alis');
-$r = stok_fis_kaydet($db, stok_t_fis_istek('giris', 'Merkez Depo', [[$DOM, '10.000', '10,00'], [$KASA, '1.000', '2,00']], ['neden_id' => (string)$ALIS_N, 'tarih' => "$Y-11-01"]), 1);
+$r = stok_fis_kaydet($db, stok_t_fis_istek('giris', 'Merkez Depo', [[$DOM, '10.000', '10,00'], [$KASA, '1.000', '2,00']], ['neden_id' => (string)$ALIS_N, 'tarih' => "$gun"]), 1);
 ok('test verisi: açılış stok girişi (Domates 10.000 kg, Kasa 1.000 adet)', $r['ok'] && fatura_stok_neden_id($db, 'cikis', 'satis') !== null, json_encode($r, JSON_UNESCAPED_UNICODE));
 $bak = function (int $k, string $d = 'Merkez Depo') use ($db): int { $st = $db->prepare('SELECT COALESCE(SUM(miktar),0) FROM stok_hareketler WHERE kart_id = ? AND depo = ?'); $st->execute([$k, $d]); return stok_milli($st->fetchColumn()); };
 $kdv = fn(string $ad) => fatura_t_tanim($db, 'kdv', $ad);
@@ -183,13 +184,13 @@ ok('geçersiz tür', !$dg('fatura', $sat1, ['cari_id' => (string)$MUS])['ok']);
 echo "\n=== 6. Satış (stok etkisi 0): yalnız cari dekontu ===\n";
 [$nb, $ns, $nf, $nh, $nc] = sayilar(); $ac0 = audit_say('create');
 $r = $kay('satis', [['kart_id' => $DOM, 'miktar' => '1.250', 'birim_fiyat' => '12,3456', 'iskonto' => '2,5', 'kdv_orani' => '1'], ['kart_id' => $KASA, 'miktar' => '3', 'birim_fiyat' => '0,3333', 'kdv_orani' => '20']],
-    ['cari_id' => (string)$MUS, 'tarih' => "$Y-11-10", 'istek_anahtari' => 'stf-1', 'odeme_sekli' => 'Havale/EFT']);
+    ['cari_id' => (string)$MUS, 'tarih' => "$gun", 'istek_anahtari' => 'stf-1', 'odeme_sekli' => 'Havale/EFT']);
 $S1 = (int)($r['id'] ?? 0); $b = $S1 ? fatura_ham($db, $S1) : [];
-ok('kaydet: ok, belge_no STF-Y-<id>, fatura_no FTR{Y}000000001 (seri), cari_belge_no BDK-', $r['ok'] && $r['belge_no'] === fatura_belge_no('satis', "$Y-11-10", $S1) && $r['fatura_no'] === "FTR{$Y}000000001"
+ok('kaydet: ok, belge_no STF-Y-<id>, fatura_no FTR{Y}000000001 (seri), cari_belge_no BDK-', $r['ok'] && $r['belge_no'] === fatura_belge_no('satis', "$gun", $S1) && $r['fatura_no'] === "FTR{$Y}000000001"
     && str_starts_with((string)$r['cari_belge_no'], 'BDK-') && $r['stok_fis_no'] === null, json_encode($r, JSON_UNESCAPED_UNICODE));
 ok('toplamlar DB\'de: net 15.047,20 · KDV 150,66 · genel 15.197,86 · cari 15.197,86', cari_kurus($b['net_toplam']) === 1504720 && cari_kurus($b['kdv_toplam']) === 15066 && cari_kurus($b['genel_toplam']) === 1519786 && cari_kurus($b['cari_tutar']) === 1519786
     && cari_kurus($b['brut_toplam']) === 1543300 && cari_kurus($b['iskonto_toplam']) === 38580);
-ok('cari snapshot (kod/unvan) + vade = tarih + 30 + seri sırası 1 + ödeme şekli', $b['cari_unvan'] === 'ÖRNEK ALICI A.Ş.' && $b['cari_kod'] !== '' && $b['vade_tarihi'] === date('Y-m-d', strtotime("$Y-11-10 +30 days"))
+ok('cari snapshot (kod/unvan) + vade = tarih + 30 + seri sırası 1 + ödeme şekli', $b['cari_unvan'] === 'ÖRNEK ALICI A.Ş.' && $b['cari_kod'] !== '' && $b['vade_tarihi'] === date('Y-m-d', strtotime("$gun +30 days"))
     && (int)$b['seri_sira'] === 1 && (int)$b['seri_yil'] === (int)$Y && $b['odeme_sekli'] === 'HAVALE/EFT');
 $ch = cari_hareket_oku($db, (int)$b['cari_hareket_id']);
 ok('TEK cari satırı: borc_dekont (B), 15.197,86 TRY, kaynak fatura:id, evrak = fatura no', say('cari_hareketler') === $nc + 1 && $ch['tur'] === 'borc_dekont' && $ch['yon'] === 'B' && cari_kurus($ch['tutar']) === 1519786
@@ -202,7 +203,7 @@ ok('satır snapshot: kart kodu/adı, birim kg, miktar 1250.000, fiyat 12.3456, i
 
 echo "\n=== 7. Satış (stok etkisi 1): cari'siz stok çıkış fişi + TEK dekont ===\n";
 [$nb, $ns, $nf, $nh, $nc] = sayilar(); $b0 = $bak($DOM);
-$r = $kay('satis', [['kart_id' => $DOM, 'miktar' => '100', 'birim_fiyat' => '15,00', 'lot' => 'L-01']], ['cari_id' => (string)$MUS, 'tarih' => "$Y-11-11", 'stok_etkisi' => '1']);
+$r = $kay('satis', [['kart_id' => $DOM, 'miktar' => '100', 'birim_fiyat' => '15,00', 'lot' => 'L-01']], ['cari_id' => (string)$MUS, 'tarih' => "$gun", 'stok_etkisi' => '1']);
 $S2 = (int)($r['id'] ?? 0); $b = $S2 ? fatura_ham($db, $S2) : []; $sf = $b ? stok_fis_ham($db, (int)$b['stok_fis_id']) : [];
 ok('kaydet ok; fatura_no FTR{Y}000000002 (ardışık), stok_fis_no CKS-', $r['ok'] && $r['fatura_no'] === "FTR{$Y}000000002" && str_starts_with((string)$r['stok_fis_no'], 'CKS-'), json_encode($r, JSON_UNESCAPED_UNICODE));
 ok('stok fişi: çıkış, cari_id NULL, kaynak fatura:<id>, neden Satış/Sevk, evrak = fatura no, fiyatsız', $sf['tur'] === 'cikis' && $sf['cari_id'] === null && $sf['cari_hareket_id'] === null && $sf['kaynak_modul'] === 'fatura'
@@ -212,7 +213,7 @@ ok('cari satırı TAM 1 (çift dekont YOK — tuzak #1): 1.515,00 (1.500 + %1)',
     && say('cari_hareketler', "kaynak_modul = 'stok' AND kaynak_id = ?", [(int)$b['stok_fis_id']]) === 0 && cari_kurus(cari_hareket_oku($db, (int)$b['cari_hareket_id'])['tutar']) === 151500);
 
 echo "\n=== 8. Alış / müstahsil / tevkifat / USD ===\n";
-$r = $kay('alis', [['kart_id' => $PAT, 'miktar' => '1.000', 'birim_fiyat' => '5,00']], ['cari_id' => (string)$TED, 'fatura_no' => 'ABC2026000000077', 'stok_etkisi' => '1', 'tarih' => "$Y-11-05"]);
+$r = $kay('alis', [['kart_id' => $PAT, 'miktar' => '1.000', 'birim_fiyat' => '5,00']], ['cari_id' => (string)$TED, 'fatura_no' => 'ABC2026000000077', 'stok_etkisi' => '1', 'tarih' => "$gun"]);
 $A1 = (int)($r['id'] ?? 0); $b = $A1 ? fatura_ham($db, $A1) : [];
 $deger = fn(int $fis): int => cari_kurus($db->query('SELECT COALESCE(SUM(deger),0) FROM stok_hareketler WHERE fis_id = ' . $fis)->fetchColumn());
 ok('alış: fatura_no elle (ALF-), alacak_dekont 5.050,00, giriş fişi değer = net 5.000,00 (iskontosuz birebir)', $r['ok'] && str_starts_with((string)$r['belge_no'], 'ALF-') && $b['fatura_no'] === 'ABC2026000000077'
@@ -247,8 +248,10 @@ $rDup = $kay('satis_ihracat', [['kart_id' => $DOM, 'miktar' => '10', 'birim_fiya
 ok('ihracat mükerrer fatura_no aynı caride reddedilir (kod mukerrer)', !$rDup['ok'] && ($rDup['kod'] ?? '') === 'mukerrer' && isset($rDup['alanlar']['fatura_no']), json_encode($rDup, JSON_UNESCAPED_UNICODE));
 
 echo "\n=== 9. Numara: seri sırası / yıl / geriye tarih / mükerrer ===\n";
-$r = $kay('satis', $sat1, ['cari_id' => (string)$MUS, 'tarih' => "$Y-11-02"]);
-ok('geriye tarihli seri belgesi 422 (seride daha ileri tarihli belge var)', !$r['ok'] && isset($r['alanlar']['tarih']) && str_contains((string)$r['hata'], 'geriye tarihli'), json_encode($r, JSON_UNESCAPED_UNICODE));
+if (date('m-d') !== '01-01') {   // 1 Ocak'ta bir gün öncesi geçen yılın serisidir, kural sınanamaz
+    $r = $kay('satis', $sat1, ['cari_id' => (string)$MUS, 'tarih' => date('Y-m-d', strtotime('-1 day'))]);
+    ok('geriye tarihli seri belgesi 422 (seride daha ileri tarihli belge var)', !$r['ok'] && isset($r['alanlar']['tarih']) && str_contains((string)$r['hata'], 'geriye tarihli'), json_encode($r, JSON_UNESCAPED_UNICODE));
+}
 $ileri = ((int)$Y + 1) . '-01-05';
 if ($ileri <= date('Y-m-d', strtotime('+366 days'))) {
     $r = $kay('satis', $sat1, ['cari_id' => (string)$MUS, 'tarih' => $ileri]);
@@ -421,7 +424,7 @@ ok('süzgeç tur=satis_ihracat: 1 belge', fatura_listesi($db, 'satis', ['tur' =>
 ok('süzgeç durum=iptal: iptal belgeler', ($Li = fatura_listesi($db, 'satis', ['durum' => 'iptal'])) && $Li['toplam_satir'] >= 2 && !array_filter($Li['satirlar'], fn($x) => $x['durum'] !== 'iptal'));
 ok('süzgeç ara (fatura no / ürün adı / cari)', fatura_listesi($db, 'satis', ['ara' => "FTR{$Y}000000001"])['toplam_satir'] === 1 && fatura_listesi($db, 'alis', ['ara' => 'Patates'])['toplam_satir'] >= 3
     && fatura_listesi($db, 'satis', ['ara' => 'Yurtdışı'])['toplam_satir'] === 1);
-ok('süzgeç cari_id + dönem (bas/bit)', fatura_listesi($db, 'satis', ['cari_id' => $YD])['toplam_satir'] === 1 && fatura_listesi($db, 'satis', ['donem' => 'ozel', 'bas' => "$Y-11-10", 'bit' => "$Y-11-10"])['toplam_satir'] >= 1
+ok('süzgeç cari_id + dönem (bas/bit)', fatura_listesi($db, 'satis', ['cari_id' => $YD])['toplam_satir'] === 1 && fatura_listesi($db, 'satis', ['donem' => 'ozel', 'bas' => "$gun", 'bit' => "$gun"])['toplam_satir'] >= 1
     && fatura_listesi($db, 'satis', ['donem' => 'ozel', 'bas' => '2001-01-01', 'bit' => '2001-01-02'])['toplam_satir'] === 0);
 ok('sipariş süzgeci sd: acik / kismi / tamam / kapali', in_array($SP2, array_map('intval', array_column(fatura_listesi($db, 'siparis', ['sd' => 'tamam'])['satirlar'], 'id')), true)
     && in_array($SP1, array_map('intval', array_column(fatura_listesi($db, 'siparis', ['sd' => 'kismi'])['satirlar'], 'id')), true)
