@@ -26,11 +26,13 @@ function sebo_kasa_can(): bool
     return function_exists('muhasebe_sayfa_can') && muhasebe_sayfa_can('sebo_kasa_fisleri');
 }
 
-/** Ayna kolonları (sebo_ref hariç, tablo sırasıyla). */
-function sebo_kasa_kolonlar(): array
+/** Ayna kolonları (sebo_ref hariç, tablo sırasıyla). $ek = true ise v787 ek kolonları da dahildir. */
+function sebo_kasa_kolonlar(bool $ek = false): array
 {
-    return ['tarih', 'belge_no', 'belge_tipi', 'belge_ref', 'kasa_ref', 'kasa_adi', 'cari_ref', 'hareket_tipi_ref', 'hareket_tipi_adi', 'giren', 'cikan',
-            'virman_kasa_ref', 'ters_ref', 'ozel_kodu', 'aciklama', 'aciklama2', 'sube_ref', 'etkisiz', 'user_name', 'user_act', 'user_time', 'iptal', 'ozet_hash'];
+    $k = ['tarih', 'belge_no', 'belge_tipi', 'belge_ref', 'kasa_ref', 'kasa_adi', 'cari_ref', 'hareket_tipi_ref', 'hareket_tipi_adi', 'giren', 'cikan',
+          'virman_kasa_ref', 'ters_ref', 'ozel_kodu', 'aciklama', 'aciklama2', 'sube_ref', 'etkisiz', 'user_name', 'user_act', 'user_time', 'iptal', 'ozet_hash'];
+    if ($ek) array_push($k, 'ilgi_bt', 'ilgi_ref', 'mh_fis_ref', 'hareket_sinifi', 'mf_olustur');
+    return $k;
 }
 
 /**
@@ -38,7 +40,7 @@ function sebo_kasa_kolonlar(): array
  * @return array<string,mixed>
  * @throws InvalidArgumentException
  */
-function sebo_kasa_satir_normal(mixed $s): array
+function sebo_kasa_satir_normal(mixed $s, bool $ek = false): array
 {
     if (!is_array($s)) throw new InvalidArgumentException('Kasa hareketi nesne olmalı.');
     $ref = sebo_palet_tamsayi($s['ref'] ?? null, 'ref', false);
@@ -71,7 +73,20 @@ function sebo_kasa_satir_normal(mixed $s): array
         'user_time'        => sebo_palet_tarih($s['user_time'] ?? null, 'user_time', true),
         'iptal'            => sebo_palet_iptal_mi($userAct) ? 1 : 0,
     ];
-    $b['ozet_hash'] = sha1((string)json_encode($b, JSON_UNESCAPED_UNICODE));
+    if ($ek) {
+        $ekAlanlar = ['ilgi_bt', 'ilgi_ref', 'mh_fis_ref', 'hareket_sinifi', 'mf_olustur'];
+        $ekVar = false;
+        foreach ($ekAlanlar as $k) { if (array_key_exists($k, $s)) { $ekVar = true; break; } }
+        $b['ilgi_bt'] = array_key_exists('ilgi_bt', $s) ? ($s['ilgi_bt'] === null ? null : $metin('ilgi_bt', 4)) : null;
+        $b['ilgi_ref'] = array_key_exists('ilgi_ref', $s) ? $tam('ilgi_ref') : null;
+        $b['mh_fis_ref'] = array_key_exists('mh_fis_ref', $s) ? $tam('mh_fis_ref') : null;
+        $b['hareket_sinifi'] = array_key_exists('hareket_sinifi', $s) ? $tam('hareket_sinifi') : null;
+        $b['mf_olustur'] = array_key_exists('mf_olustur', $s) && $s['mf_olustur'] !== null && $s['mf_olustur'] !== '' ? ((int)$tam('mf_olustur') !== 0 ? 1 : 0) : null;
+        $ozet = $ekVar ? $b : array_diff_key($b, array_flip($ekAlanlar));
+        $b['ozet_hash'] = sha1((string)json_encode($ozet, JSON_UNESCAPED_UNICODE));
+    } else {
+        $b['ozet_hash'] = sha1((string)json_encode($b, JSON_UNESCAPED_UNICODE));
+    }
     return $b;
 }
 
@@ -117,15 +132,16 @@ function sebo_kopru_kasa(PDO $pdo, array $veri): array
     if ($tamKimlik !== '' && !preg_match('/^[A-Za-z0-9_-]{8,40}$/', $tamKimlik)) throw new InvalidArgumentException('tam_kimlik geçersiz.');
     $gunce = isset($veri['gunce_ref']) ? sebo_palet_tamsayi($veri['gunce_ref'], 'gunce_ref') : null;
 
+    $ek = sebo_kasa_ek_hazir($pdo);
     $normal = [];
-    foreach ($satirlar as $s) { $n = sebo_kasa_satir_normal($s); $normal[$n['sebo_ref']] = $n; }
+    foreach ($satirlar as $s) { $n = sebo_kasa_satir_normal($s, $ek); $normal[$n['sebo_ref']] = $n; }
     $mevcut = [];
     foreach (array_chunk(array_keys($normal), 500) as $parca) {
         $st = $pdo->prepare('SELECT id, sebo_ref, ozet_hash, silindi FROM sebo_kasa_hareketleri WHERE sebo_ref IN (' . implode(',', array_fill(0, count($parca), '?')) . ')');
         $st->execute($parca);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $mevcut[(int)$r['sebo_ref']] = $r;
     }
-    $kol = sebo_kasa_kolonlar();
+    $kol = sebo_kasa_kolonlar($ek);
     $simdi = date('Y-m-d H:i:s');
     $yeni = $degisen = $ayni = 0;
     $pdo->beginTransaction();

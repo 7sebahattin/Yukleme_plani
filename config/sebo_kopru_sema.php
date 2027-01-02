@@ -606,6 +606,22 @@ function sebo_cari_ilgi_kolonlar(): array
     return ['sebo_cari_hareketleri' => ['ilgi_bt' => 'VARCHAR(4) NULL DEFAULT NULL', 'ilgi_ref' => 'BIGINT NULL DEFAULT NULL']];
 }
 
+/**
+ * v787: kasa fişi aynası ek kolonları (ajan 1.36.0): ilgi_bt / ilgi_ref (bağlı belge), mh_fis_ref (muhasebe fişi),
+ * hareket_sinifi ve mf_olustur (KASAHAREKETTIP.MF_OLUSTUR: 1 = '+', 0 = '-'). NULL = henüz okunmadı (eski köprü / kart çalışmadan önce).
+ * @return array<string,array<string,string>>
+ */
+function sebo_kasa_ek_kolonlar(): array
+{
+    return ['sebo_kasa_hareketleri' => [
+        'ilgi_bt'        => 'VARCHAR(4) NULL DEFAULT NULL',
+        'ilgi_ref'       => 'BIGINT NULL DEFAULT NULL',
+        'mh_fis_ref'     => 'BIGINT NULL DEFAULT NULL',
+        'hareket_sinifi' => 'TINYINT NULL DEFAULT NULL',
+        'mf_olustur'     => 'TINYINT(1) NULL DEFAULT NULL',
+    ]];
+}
+
 /** Listedeki kolonların hepsi var mı? (olumlu sonuç istek içi önbellekte; false iken her şey eskisi gibi çalışır.) */
 function sebo_ek_kolon_hazir(PDO $pdo, string $ad, array $kolonlar): bool
 {
@@ -623,12 +639,13 @@ function sebo_ek_kolon_hazir(PDO $pdo, string $ad, array $kolonlar): bool
 function sebo_alis_ek_hazir(PDO $pdo): bool { return sebo_ek_kolon_hazir($pdo, 'alis', sebo_alis_ek_kolonlar()); }
 function sebo_satis_ek_hazir(PDO $pdo): bool { return sebo_ek_kolon_hazir($pdo, 'satis', sebo_satis_ek_kolonlar()); }
 function sebo_cari_ilgi_hazir(PDO $pdo): bool { return sebo_ek_kolon_hazir($pdo, 'ilgi', sebo_cari_ilgi_kolonlar()); }
+function sebo_kasa_ek_hazir(PDO $pdo): bool { return sebo_ek_kolon_hazir($pdo, 'kasa_ek', sebo_kasa_ek_kolonlar()); }
 
 /** Eksik ek kolonları ekler (tekrar çalıştırılabilir; var olan kolona ve veriye dokunmaz). Yalnız sebo_kopru_migrate çağırır. */
 function sebo_alis_ek_migrate(PDO $pdo): array
 {
     $rapor = [];
-    foreach (sebo_alis_ek_kolonlar() + sebo_satis_ek_kolonlar() + sebo_cari_ilgi_kolonlar() as $t => $l) {
+    foreach (sebo_alis_ek_kolonlar() + sebo_satis_ek_kolonlar() + sebo_cari_ilgi_kolonlar() + sebo_kasa_ek_kolonlar() as $t => $l) {
         $eklenen = 0; $hata = '';
         foreach ($l as $k => $tanim) {
             try { $pdo->query("SELECT `$k` FROM `$t` LIMIT 0"); continue; } catch (PDOException $e) { /* kolon yok: eklenir */ }
@@ -636,7 +653,7 @@ function sebo_alis_ek_migrate(PDO $pdo): array
             catch (PDOException $e) { error_log("[sebo_kopru_migrate] $t.$k: " . $e->getMessage()); $hata = $k; }
         }
         // Ödemeler faturaya göre aranır; dizin yalnız kolon ilk eklendiğinde kurulur, kurulamazsa kolonlar yine çalışır (yalnız yavaş).
-        if ($eklenen && $hata === '' && isset($l['ilgi_ref'])) {
+        if ($eklenen && $hata === '' && $t === 'sebo_cari_hareketleri' && isset($l['ilgi_ref'])) {
             try { $pdo->exec("CREATE INDEX `idx_sebochr_ilgi` ON `$t` (`ilgi_ref`, `ilgi_bt`)"); } catch (PDOException $e) { error_log("[sebo_kopru_migrate] $t dizin: " . $e->getMessage()); }
         }
         $rapor[] = ['tablo' => 'ek kolonlar: ' . $t, 'durum' => $hata !== '' ? 'hata' : ($eklenen ? 'olusturuldu' : 'var'),

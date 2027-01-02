@@ -51,6 +51,7 @@ function sebo_gonderim_moduller(): array
 /** SEBO'ya yazan işler yalnız bu ve üstü ajana verilir: öncekiler yarım kalan yazmayı geri alamıyor, belge no sayacını ilerletmiyordu. */
 const SEBO_GONDERIM_ASGARI_AJAN = '1.16.0';
 const SEBO_KASA_AJAN = '1.29.0';              // kasa fişini düzelten ve kasa virmanı yazan ilk köprü sürümü
+const SEBO_KASA_EK_AJAN = '1.36.0';           // kasa Özel Kodu yazma, ikinci Sil ve çoğaltmada BELGE_REF taşıyan ilk köprü sürümü
 const SEBO_STOK_FIS_DUZELT_AJAN = '1.22.0';   // stok giriş / transfer fişini düzeltebilen (islem 'duzelt') ilk köprü sürümü
 
 const SEBO_FISSIZ_AJAN = '1.35.0';            // araç yüklemesine palet fişsiz satır yazabilen ilk köprü sürümü
@@ -829,7 +830,7 @@ function sebo_kopru_gonderim_al(PDO $pdo, array $veri): array
             if ($j['durum'] === SeboIsDurumu::TEKRAR_DENE && strtotime((string)$j['guncelleme']) > $simdi - SEBO_GONDERIM_TEKRAR_SN * max(1, (int)$j['deneme'])) continue;
             $modul = (string)$j['modul'];
             $yuk = $yukGetir($modul, (int)$j['yerel_id']);
-            if ($modul === 'kasa' && sebo_kasa_yeni_ajan_ister($yuk) && sebo_gonderim_ajan_eski($pdo, SEBO_KASA_AJAN)) continue;
+            if ($modul === 'kasa' && ($ka = sebo_kasa_gereken_ajan($yuk)) !== '' && sebo_gonderim_ajan_eski($pdo, $ka)) continue;
             if (in_array($modul, ['stok_giris', 'transfer'], true) && ($yuk['islem'] ?? '') === 'duzelt' && sebo_gonderim_ajan_eski($pdo, SEBO_STOK_FIS_DUZELT_AJAN)) continue;   // eski köprü düzeltmeyi bilmez: iş yenisini bekler
             if ($modul === 'ihracat_fatura' && ($yuk['islem'] ?? '') === 'duzelt' && sebo_gonderim_ajan_eski($pdo, SEBO_FATURA_DUZELT_AJAN)) continue;
             if (sebo_yuk_fissiz_mi($yuk) && sebo_gonderim_ajan_eski($pdo, SEBO_FISSIZ_AJAN)) continue;   // eski köprü palet fişsiz satırı yazamaz
@@ -1007,4 +1008,18 @@ function sebo_gonderim_son_is(PDO $pdo, ?int $isId): ?array
 function sebo_kasa_yeni_ajan_ister(mixed $yuk): bool
 {
     return is_array($yuk) && (($yuk['islem'] ?? '') === 'duzelt' || (int)($yuk['fis']['virman_kasa_ref'] ?? $yuk['virman_kasa_ref'] ?? 0) > 0);
+}
+
+/** Kasa işinin gerektirdiği en düşük köprü sürümü (boş = temel kasa sürümü). */
+function sebo_kasa_gereken_ajan(mixed $yuk): string
+{
+    if (!is_array($yuk)) return '';
+    $islem = (string)($yuk['islem'] ?? '');
+    if ($islem === 'sil') return SEBO_KASA_EK_AJAN;
+    $ozel = trim((string)($yuk['fis']['ozel_kodu'] ?? ''));
+    $eskiOzel = trim((string)($yuk['eski']['fis']['ozel_kodu'] ?? ''));
+    if ($ozel !== '' || $eskiOzel !== '') return SEBO_KASA_EK_AJAN;
+    if ($islem === 'ekle' && (int)($yuk['fis']['belge_ref'] ?? 0) > 0) return SEBO_KASA_EK_AJAN;
+    if (sebo_kasa_yeni_ajan_ister($yuk)) return SEBO_KASA_AJAN;
+    return '';
 }

@@ -172,14 +172,34 @@ $SEBO[2] = ['user_act' => 'İptal', 'user_time' => $gun . ' 12:00:00'] + $SEBO[2
 $tur();
 $x = $fis(2);
 ok('SEBO\'da iptal edilen fiş bizde de iptal', $har($x)['durum'] === 'iptal');
+$db->exec("UPDATE sebo_kopru SET ajan_surum = '1.35.0' WHERE id = 1");
 $r = $sil($x, true);
-ok('SEBO eşi duran fişte ikinci Sil bekler ve bunu söyler; fiş listede kalır', empty($r['ok']) && str_contains($goster($r), 'bekliyor') && isset($liste()[$x]), $goster($r));
+ok('eski köprüde (1.35.0) ikinci Sil 1.36.0 ister; fiş listede kalır', empty($r['ok']) && str_contains($goster($r), '1.36.0') && isset($liste()[$x]), $goster($r));
+$db->exec("UPDATE sebo_kopru SET ajan_surum = '1.36.0' WHERE id = 1");
+$db->exec("INSERT OR IGNORE INTO sebo_esleme (tur, sebo_anahtar, yerel_tablo, yerel_id, birincil) VALUES ('kullanici', 'SEBOADM', 'users', 1, 1)");
+$r = $sil($x, true);
+ok('1.36.0 köprüde ikinci Sil SEBO silme işini kuyruğa koyar; fiş henüz listede kalır', !empty($r['ok']) && (int)$tek("SELECT COUNT(*) FROM sebo_sync_jobs WHERE modul = 'kasa' AND durum = 'kuyrukta'") === 1 && isset($liste()[$x]), $goster($r));
 sebo_kopru_kasa_sil($db, ['refler' => [2]]);
-$r = $sil($x, true);
-ok('SEBO\'da da silinince ikinci Sil tamamlanır', !empty($r['ok']) && !isset($liste()[$x]), $goster($r));
+ok('SEBO\'da silinince fiş listeden kalkar, yerel kayıt veritabanında durur', !isset($liste()[$x]) && kasa_hareket_oku($db, $x) !== null);
 $once = $resim();
 unset($SEBO[2]);
 $tur(); $tur();
 ok('silmelerden sonra eşitleme hiçbir fişi geri açmaz', $resim() === $once);
+
+echo "\n=== 8. v787 yeni ayna kolonları ve Özel Kodu SEBO silme kuralı ===\n";
+$SEBO[1] = ['ilgi_bt' => 'KF', 'ilgi_ref' => 0, 'mh_fis_ref' => 456, 'hareket_sinifi' => 0, 'mf_olustur' => 1] + $SEBO[1];
+$SEBO[1]['ozel_kodu'] = 'SEBOKOD';
+$tur();
+$b1 = (int)$tek('SELECT fis_id FROM sebo_kasa_bag WHERE sebo_ref = 1');
+$h1 = $liste()[$b1]['hucre'] ?? [];
+ok('ayna ek kolonları M!, İlgi, MuhFişNo doldurur; x gizli ve boş kalır', ($h1['m'] ?? '') === '+' && ($h1['ilgi'] ?? '') === 'KF' && ($h1['muh_fis'] ?? '') === '456' && ($h1['x'] ?? '') === '' && KFL_GIZLI === ['x'], $goster($h1));
+$SEBO[1]['ozel_kodu'] = '';
+$tur();
+ok('SEBO ile eşli (ozel_kodu_sebo=1) Özel Kodu SEBO\'da silinince bizde de silinir', (string)(kf_ek_oku($db, $b1)['ozel_kodu'] ?? '') === '');
+$db->prepare("UPDATE kasa_hareket_ek SET ozel_kodu = 'YEREL1', ozel_kodu_sebo = 0 WHERE hareket_id = ?")->execute([$b1]);
+$SEBO[1]['aciklama'] = 'YEREL KORUNSUN';
+$tur();
+$b1Yeni = (int)$tek('SELECT fis_id FROM sebo_kasa_bag WHERE sebo_ref = 1');
+ok('v787 öncesi yerelde girilmiş (ozel_kodu_sebo=0) Özel Kodu SEBO boş gönderince silinmez', (string)(kf_ek_oku($db, $b1Yeni)['ozel_kodu'] ?? '') === 'YEREL1', $goster(kf_ek_oku($db, $b1Yeni)));
 
 siparis_test_bitir();

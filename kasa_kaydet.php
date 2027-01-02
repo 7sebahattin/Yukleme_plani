@@ -85,7 +85,7 @@ try {
             $P = kfl_kayit_girdisi($pdo, $P);
             $s = $engel !== null ? ['ok' => false, 'hata' => $engel, 'alanlar' => ['tur' => $engel]] : kasa_hareket_ekle($pdo, $P, $uid);
             if (!empty($s['ok']) && empty($s['tekrar'])) kf_ek_yaz($pdo, (int)$s['id'], kf_ek_formdan($P), $uid);   // SEBO'ya gönderimden ÖNCE: gönderilen içerik buradan okunur
-            $s = sebo_sg_sonra($pdo, $s, $uid, 'kasa', (int)($P['sebo_tip'] ?? 0));
+            $s = sebo_sg_sonra($pdo, $s, $uid, 'kasa', (int)($P['sebo_tip'] ?? 0), (int)($P['kopya_belge_ref'] ?? 0));
             if (!empty($s['ok']) && (int)($P['kasa_id'] ?? 0) > 0) $geri = 'kasa_fisleri.php?kasa=' . (int)$P['kasa_id'];
             kasa_cevap($s, $geri, !empty($s['tekrar']) ? 'Hareket zaten kaydedilmişti' : 'Hareket kaydedildi', $json);
 
@@ -107,7 +107,7 @@ try {
 
         case 'hareket_iptal':
             kasa_kapi('delete');
-            if (!empty($P['ikinci'])) kasa_cevap(kfl_ikinci_sil($pdo, $id, $uid), $geri, 'Fiş listeden kaldırıldı', $json);   // ikinci Sil: yalnız iptal edilmiş fiş
+            if (!empty($P['ikinci'])) { $s = kfl_ikinci_sil($pdo, $id, $uid); kasa_cevap($s, $geri, (string)($s['mesaj'] ?? 'Fiş listeden kaldırıldı'), $json); }   // ikinci Sil: yalnız iptal edilmiş fiş
             $s = sebo_sg_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid, 'kasa') ?? kasa_hareket_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid);
             kasa_cevap($s, $geri, 'Hareket iptal edildi', $json);
 

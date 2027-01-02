@@ -50,7 +50,7 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php', 'sebo_gonderim_ortak.php', 's
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.35.0';
+const SEBO_AJAN_SURUM = '1.36.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'depo', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
 const SEBO_AJAN_FATURA_SAYFA = 100;         // ihracat faturası: maliyet satırları (fatura başına 80'e dek) istek gövdesini büyüttüğü için küçük sayfa
@@ -323,8 +323,8 @@ function ajan_kasa_satirlari(array $hareketler, array $detay = []): array
     $o = [];
     foreach ($hareketler as $h) {
         $x = ['ref' => (int)$h['REF']];
-        foreach (['TARIH', 'BELGE_TIPI', 'KASA_ADI', 'HAREKET_TIPI_ADI', 'OZEL_KODU', 'ACIKLAMA', 'ACIKLAMA2', 'USER_NAME', 'USER_ACT', 'USER_TIME'] as $k) $x[strtolower($k)] = $metin($h[$k] ?? null);
-        foreach (['BELGE_NO', 'BELGE_REF', 'KASA_REF', 'CARI_REF', 'HAREKET_TIPI_REF', 'GIREN', 'CIKAN', 'VIRMAN_KASA_REF', 'TERS_REF', 'SUBE_REF', 'ETKISIZ'] as $k) $x[strtolower($k)] = $deger($h[$k] ?? null);
+        foreach (['TARIH', 'BELGE_TIPI', 'KASA_ADI', 'HAREKET_TIPI_ADI', 'OZEL_KODU', 'ACIKLAMA', 'ACIKLAMA2', 'ILGI_BT', 'USER_NAME', 'USER_ACT', 'USER_TIME'] as $k) $x[strtolower($k)] = $metin($h[$k] ?? null);
+        foreach (['BELGE_NO', 'BELGE_REF', 'KASA_REF', 'CARI_REF', 'HAREKET_TIPI_REF', 'MF_OLUSTUR', 'GIREN', 'CIKAN', 'VIRMAN_KASA_REF', 'TERS_REF', 'SUBE_REF', 'ETKISIZ', 'ILGI_REF', 'MH_FIS_REF', 'HAREKET_SINIFI'] as $k) $x[strtolower($k)] = $deger($h[$k] ?? null);
         $o[] = $x;
     }
     return $o;
@@ -1012,6 +1012,7 @@ final class KopruAjani
                 if ($modul === 'kasa') {
                     /** @var SeboPaletKaynagi&SeboKasaKaynagi $k */
                     $b = $k->kasaHareketleriRef([$ref])[0] ?? null;
+                    if (($yuk['islem'] ?? '') === 'sil') return ['var' => true, 'farklar' => $b === null ? [] : ["fiş SEBO'da duruyor"], 'belge_no' => $belgeNo ?? (int)$yuk['belge_no']];
                     if ($b === null) return ['var' => false, 'farklar' => [], 'belge_no' => null];
                     return ['var' => true, 'farklar' => sebo_kasa_farklar($yuk, $b), 'belge_no' => (int)($b['BELGE_NO'] ?? 0)];
                 }

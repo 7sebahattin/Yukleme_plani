@@ -313,7 +313,7 @@ foreach (['baslik' => 'SELECT ' . SEBO_FATURA_BASLIK_KOLON . ' FROM IHRACATFATUR
     try { SeboSqlBekcisi::dogrula($q); $__ok = true; } catch (SeboHata) { $__ok = false; }
     ok("bekçi: fatura $ad sorgusunu kabul eder (DOVIZTANIM alt sorgusu dahil beyaz listede)", $__ok);
 }
-ok('ajan sürümü 1.35.0 (fatura aynası + alış faturası)', SEBO_AJAN_SURUM === '1.35.0');
+ok('ajan sürümü 1.36.0 (fatura aynası + alış faturası)', SEBO_AJAN_SURUM === '1.36.0');
 
 echo "\n=== 7. İptal: aynada satırlar kalır (v779, Geri al bunlardan kurar) ===\n";
 $listeOnce = sebo_fatura_liste($db, ['bas' => '2020-01-01', 'bit' => '2030-01-01', 'ara' => '', 'belge' => '', 'fatura' => '', 'cari' => '', 'takip' => '', 'silinen' => false, 'sayfa' => 1, 'doviz' => '', 'maliyetsiz' => false]);

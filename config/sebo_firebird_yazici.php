@@ -231,12 +231,13 @@ const SEBO_YAZMA_SQL = [
     //     SEBO'da tediyeden tahsile çevrilen fiş eski numarasını korur, yani aynı numara tekrarlanabilir: en büyük numaraya BAKILMAZ (sayaç 400 atlardı).
     'kf_ref_ayir'       => 'SELECT GEN_ID(GEN_KASAHAREKET, 1) AS R FROM RDB$DATABASE',
     'kf_ekle'           => 'INSERT INTO KASAHAREKET (REF, TARIH, BELGE_NO, BELGE_TIPI, BELGE_REF, CARI_REF, GIREN, CIKAN, OZEL_KODU, KASA_REF, VIRMAN_KASA_REF, HAREKET_TIPI_REF, SUBE_REF, ACIKLAMA, ACIKLAMA2,'
-                         . ' HAREKET_SINIFI, ETKISIZ, ILGI_BT, ILGI_REF, USER_NAME, USER_ACT, USER_TIME) VALUES (?, ?, ?, ?, ?, NULLIF(CAST(? AS INTEGER), 0), ?, ?, \'\', ?, NULLIF(CAST(? AS INTEGER), 0), ?, ?, ?, ?, 0, 0, ?, 0, ?, ?, CURRENT_TIMESTAMP)',
-    'kf_kilitle'        => 'SELECT REF, TARIH, BELGE_NO, BELGE_TIPI, CARI_REF, GIREN, CIKAN, KASA_REF, VIRMAN_KASA_REF, HAREKET_TIPI_REF, MH_FIS_REF, SUBE_REF, ACIKLAMA, ACIKLAMA2, ILGI_BT, ETKISIZ, USER_ACT FROM KASAHAREKET WHERE REF = ? WITH LOCK',
+                         . ' HAREKET_SINIFI, ETKISIZ, ILGI_BT, ILGI_REF, USER_NAME, USER_ACT, USER_TIME) VALUES (?, ?, ?, ?, ?, NULLIF(CAST(? AS INTEGER), 0), ?, ?, ?, ?, NULLIF(CAST(? AS INTEGER), 0), ?, ?, ?, ?, 0, 0, ?, 0, ?, ?, CURRENT_TIMESTAMP)',
+    'kf_kilitle'        => 'SELECT REF, TARIH, BELGE_NO, BELGE_TIPI, BELGE_REF, CARI_REF, GIREN, CIKAN, OZEL_KODU, KASA_REF, VIRMAN_KASA_REF, HAREKET_TIPI_REF, MH_FIS_REF, TERS_REF, SUBE_REF, ACIKLAMA, ACIKLAMA2, ILGI_BT, ETKISIZ, USER_ACT FROM KASAHAREKET WHERE REF = ? WITH LOCK',
     'kf_es'             => 'SELECT REF, KASA_REF, GIREN FROM KASAHAREKET WHERE BELGE_REF = ? AND BELGE_TIPI = \'KV\' AND ETKISIZ = 1',
-    'kf_guncelle'       => 'UPDATE KASAHAREKET SET TARIH = ?, CARI_REF = NULLIF(CAST(? AS INTEGER), 0), GIREN = ?, CIKAN = ?, KASA_REF = ?, VIRMAN_KASA_REF = NULLIF(CAST(? AS INTEGER), 0), HAREKET_TIPI_REF = ?,'
+    'kf_guncelle'       => 'UPDATE KASAHAREKET SET TARIH = ?, CARI_REF = NULLIF(CAST(? AS INTEGER), 0), GIREN = ?, CIKAN = ?, OZEL_KODU = ?, KASA_REF = ?, VIRMAN_KASA_REF = NULLIF(CAST(? AS INTEGER), 0), HAREKET_TIPI_REF = ?,'
                          . ' ACIKLAMA = ?, ACIKLAMA2 = ?, USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
     'kf_iptal'          => 'UPDATE KASAHAREKET SET USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
+    'kf_sil'            => "DELETE FROM KASAHAREKET WHERE REF = ? AND USER_ACT = 'İptal' AND COALESCE(MH_FIS_REF, 0) = 0 AND COALESCE(TERS_REF, 0) = 0 AND COALESCE(ETKISIZ, 0) = 0",
     // --- Dövizli cari fişi (SeboDovizliYazici) ve cari dekontu (SeboCariDekontYazici; ajan 1.24.0). CARIHAREKET'i SEBO tetikleyicisi yazar.
     'cf_cari_dov'       => 'SELECT DOVIZ_REF FROM CARIKART WHERE REF = ?',
     'dc_ref_ayir'       => 'SELECT GEN_ID(GEN_DOVIZLIFISHAREKET, 1) AS R FROM RDB$DATABASE',
@@ -1100,7 +1101,7 @@ final class SeboTransferYazici extends SeboYaziciTaban
 }
 
 /**
- * Kasa fişi yazıcısı (KASAHAREKET): yeni tahsil / tediye / virman fişi, düzeltme (aynı satır) ve iptal. Virmanın karşı satırını SEBO tetikleyicisi yazar ve siler. Sıra ve kilitler SeboStokGirisYazici ile aynıdır.
+ * Kasa fişi yazıcısı (KASAHAREKET): yeni tahsil / tediye / virman fişi, düzeltme (aynı satır), iptal ve ikinci Sil (ajan 1.36.0). Virmanın karşı satırını SEBO tetikleyicisi yazar ve siler. Sıra ve kilitler SeboStokGirisYazici ile aynıdır.
  */
 final class SeboKasaYazici extends SeboYaziciTaban
 {
@@ -1111,7 +1112,7 @@ final class SeboKasaYazici extends SeboYaziciTaban
         $pdo = $this->txBaslat();
         try {
             $this->sayacDenetle(['sayac_kasa', 'sayac_cari_hareket', 'sayac_gunce']);
-            [$ref, $belgeNo] = match ($y['islem']) { 'iptal' => $this->iptal($y, $rezerv), 'duzelt' => $this->duzelt($y, $rezerv), default => $this->ekle($y, $rezerv) };
+            [$ref, $belgeNo] = match ($y['islem']) { 'sil' => $this->sil($y, $rezerv), 'iptal' => $this->iptal($y, $rezerv), 'duzelt' => $this->duzelt($y, $rezerv), default => $this->ekle($y, $rezerv) };
             $fark = sebo_kasa_farklar($y, $this->calistir('kf_kilitle', [$ref])[0] ?? []);
             if (!$fark) $fark = $this->esFarki($ref, $y);
             if ($fark) throw new SeboHata(SeboHata::SEMA, 'Yazılan kasa fişi SEBO\'da farklı okundu (' . implode(', ', $fark) . '); geri alındı.');
@@ -1132,7 +1133,8 @@ final class SeboKasaYazici extends SeboYaziciTaban
         if ($ref <= 0) throw new SeboHata(SeboHata::SEMA, 'GEN_KASAHAREKET üreteci REF vermedi.');
         $rezerv($ref, $belgeNo);
         $tip = $virman ? 'KV' : 'KF';
-        $this->calistir('kf_ekle', [$ref, $f['tarih'], $belgeNo, $tip, $ref, $f['cari_ref'], $f['giren'], $f['cikan'], $f['kasa_ref'], $f['virman_kasa_ref'], $f['hareket_tipi_ref'], $f['sube_ref'], $f['aciklama'], $f['aciklama2'], $tip, $y['user_name'], $y['user_act']]);
+        $belgeRef = !$virman && !empty($f['belge_ref']) ? (int)$f['belge_ref'] : $ref;
+        $this->calistir('kf_ekle', [$ref, $f['tarih'], $belgeNo, $tip, $belgeRef, $f['cari_ref'], $f['giren'], $f['cikan'], $f['ozel_kodu'], $f['kasa_ref'], $f['virman_kasa_ref'], $f['hareket_tipi_ref'], $f['sube_ref'], $f['aciklama'], $f['aciklama2'], $tip, $y['user_name'], $y['user_act']]);
         return [$ref, $belgeNo];
     }
 
@@ -1145,7 +1147,7 @@ final class SeboKasaYazici extends SeboYaziciTaban
         if (sebo_kasa_farklar(['islem' => 'duzelt'] + $y['eski'], $b)) throw new InvalidArgumentException('Fiş bu arada SEBO\'da değişti; SEBO\'daki hâli geçerli.');
         if ((trim((string)$b['BELGE_TIPI']) === 'KV') !== ($f['virman_kasa_ref'] > 0)) throw new InvalidArgumentException('Kasa fişi virmana, virman fişe çevrilemez.');
         $rezerv($ref, (int)$b['BELGE_NO']);
-        $this->calistir('kf_guncelle', [$f['tarih'], $f['cari_ref'], $f['giren'], $f['cikan'], $f['kasa_ref'], $f['virman_kasa_ref'], $f['hareket_tipi_ref'], $f['aciklama'], $f['aciklama2'], $y['user_name'], 'Değişti', $ref]);
+        $this->calistir('kf_guncelle', [$f['tarih'], $f['cari_ref'], $f['giren'], $f['cikan'], $f['ozel_kodu'], $f['kasa_ref'], $f['virman_kasa_ref'], $f['hareket_tipi_ref'], $f['aciklama'], $f['aciklama2'], $y['user_name'], 'Değişti', $ref]);
         return [$ref, (int)$b['BELGE_NO']];
     }
 
@@ -1162,9 +1164,10 @@ final class SeboKasaYazici extends SeboYaziciTaban
         return $b;
     }
 
-    /** Virmanın karşı satırı tetikleyiciyle tam bir tane (iptalde hiç) olmalı. @return list<string> */
+    /** Virmanın karşı satırı tetikleyiciyle tam bir tane (iptal / silmede hiç) olmalı. @return list<string> */
     private function esFarki(int $ref, array $y): array
     {
+        if ($y['islem'] === 'sil') return $this->calistir('kf_es', [$ref]) ? ['virmanın karşı satırı kaldı'] : [];
         $b = $this->calistir('kf_kilitle', [$ref])[0] ?? [];
         if (trim((string)($b['BELGE_TIPI'] ?? '')) !== 'KV') return [];
         $es = $this->calistir('kf_es', [$ref]);
@@ -1185,6 +1188,35 @@ final class SeboKasaYazici extends SeboYaziciTaban
         $rezerv($ref, (int)$b['BELGE_NO']);
         $this->calistir('kf_iptal', [$y['user_name'], 'İptal', $ref]);
         return [$ref, (int)$b['BELGE_NO']];
+    }
+
+    /**
+     * İkinci Sil (ajan 1.36.0): yalnız USER_ACT = 'İptal' olan satır silinir; zaten yoksa hatasız biter.
+     * MH_FIS_REF > 0, TERS_REF > 0, başka belgeye bağlı (ILGI_BT farklı) ve virman karşı satırı (ETKISIZ = 1) reddedilir.
+     * @return array{0:int,1:int}
+     */
+    private function sil(array $y, callable $rezerv): array
+    {
+        $ref = $y['hedef_ref'];
+        $b = $this->calistir('kf_kilitle', [$ref])[0] ?? null;
+        if ($b === null) {
+            $rezerv($ref, $y['belge_no']);
+            return [$ref, $y['belge_no']];
+        }
+        if (trim((string)($b['USER_ACT'] ?? '')) !== 'İptal') throw new InvalidArgumentException('Kasa fişi SEBO\'da iptal edilmemiş; önce iptal edilmeli.');
+        if ((int)($b['MH_FIS_REF'] ?? 0) > 0) throw new InvalidArgumentException('Fiş SEBO\'da muhasebeleştirilmiş; silinemez.');
+        if ((int)($b['TERS_REF'] ?? 0) > 0) throw new InvalidArgumentException('Fişin SEBO\'da ters kaydı var; silinemez.');
+        $tip = trim((string)($b['BELGE_TIPI'] ?? ''));
+        if (!in_array($tip, ['KF', 'KV'], true) || !in_array(trim((string)($b['ILGI_BT'] ?? '')), ['', $tip], true)) {
+            throw new InvalidArgumentException('Fiş SEBO\'da başka bir belgeye bağlı; oradan silinmeli.');
+        }
+        if ((int)($b['ETKISIZ'] ?? 0) !== 0 || ($tip === 'KV' && (float)$b['CIKAN'] <= 0)) {
+            throw new InvalidArgumentException('Virmanın karşı satırı doğrudan silinemez.');
+        }
+        $belgeNo = (int)$b['BELGE_NO'];
+        $rezerv($ref, $belgeNo);
+        $this->calistir('kf_sil', [$ref]);
+        return [$ref, $belgeNo];
     }
 }
 

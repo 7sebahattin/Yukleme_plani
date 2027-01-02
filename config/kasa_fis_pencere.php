@@ -34,9 +34,10 @@ function kfp_degerler(PDO $pdo, array $h): array
     $ac = (string)$h['aciklama'];
     // v783 öncesi 60 karakteri aşan Açıklama-2, açıklamanın sonuna eklenmişti: pencere SEBO'daki iki satırı ayrı gösterir
     if ($a !== null && mb_strlen($a2) > 60 && $ac === trim(trim((string)$a['aciklama']) . ' ' . $a2)) $ac = trim((string)$a['aciklama']);
+    $ozel = array_key_exists('ozel_kodu', $ek) && $ek['ozel_kodu'] !== null ? (string)$ek['ozel_kodu'] : (string)($a['ozel_kodu'] ?? '');
     return ['ref' => $bag !== null ? (string)(int)$bag['sebo_ref'] : '', 'belge_no' => $bag !== null && $bag['belge_no'] !== null ? (string)(int)$bag['belge_no'] : (string)$h['belge_no'],
         'belge_ref' => $a !== null ? (string)((int)$a['belge_ref'] ?: '') : '', 'aciklama' => $ac, 'aciklama2' => $a2,
-        'ozel_kodu' => (string)(($ek['ozel_kodu'] ?? '') ?: ($a['ozel_kodu'] ?? '')), 'hareket_tipi' => (string)((int)($ek['hareket_tipi_ref'] ?? 0) ?: (int)($a['hareket_tipi_ref'] ?? 0) ?: '')];
+        'ozel_kodu' => $ozel, 'hareket_tipi' => (string)((int)($ek['hareket_tipi_ref'] ?? 0) ?: (int)($a['hareket_tipi_ref'] ?? 0) ?: '')];
 }
 
 /** Ortak gizli alanlar + uyarı kutuları. */
@@ -133,7 +134,9 @@ function kfp_fis(PDO $pdo, array $kasalar, ?array $h, bool $kopya, int $kasaId):
     $kur = $h !== null && !$kopya && (string)($h['kur'] ?? '') !== '' ? rtrim(rtrim((string)$h['kur'], '0'), '.') : '';
     $belge = 'KF' . ($duzelt && ($v['belge_ref'] !== '' || $v['ref'] !== '') ? ' | ' . ($v['belge_ref'] !== '' ? $v['belge_ref'] : $v['ref']) : '');
 
+    $kopyaBelgeRef = $kopya ? (int)($v['belge_ref'] !== '' ? $v['belge_ref'] : $v['ref']) : 0;
     $o = '<div class="kf-detay" id="kfDetay" data-tur="fis" data-id="' . ($duzelt ? (int)$h['id'] : 0) . '">' . kfp_form_bas($duzelt ? 'hareket_duzelt' : 'hareket_ekle', $duzelt ? (int)$h['id'] : 0, 'fis')
+        . ($kopyaBelgeRef > 0 ? '<input type="hidden" name="kopya_belge_ref" value="' . $kopyaBelgeRef . '">' : '')
         . ($duzelt ? kfp_durum($pdo, $h, $engel) : '')
         . '<div class="kf-ust-serit">' . kfp_al('Kasa', $kasaKutu) . kfp_al('Belge', '<input type="text" class="kf-girdi kf-salt-girdi" value="' . h($belge) . '" readonly tabindex="-1">', 'kf-al--dar') . '</div>'
         . '<div class="kf-ust-panel">'
@@ -255,7 +258,7 @@ function kfp_ekstre(PDO $pdo, array $kasalar, int $kasaId, string $bas, string $
         $ac = trim($c['aciklama'] . ($s['aciklama2'] !== '' && $s['aciklama2'] !== $c['aciklama'] ? ' · ' . $s['aciklama2'] : ''));
         if ($i === 0) $ilk = $ac;
         $sube = $c['sube'] !== '' ? $c['sube'] : $sube;
-        $tb .= '<tr data-aciklama="' . h($ac) . '" data-sube="' . h($c['sube']) . '"><td>' . h($c['tarih']) . '</td><td class="kf-num">' . h($c['belge_no']) . '</td><td></td><td>' . h($c['unvan']) . '</td><td>' . h($c['aciklama']) . '</td><td class="kf-num kf-giris">' . h($c['giren']) . '</td><td class="kf-num kf-cikis">' . h($c['cikan'])
+        $tb .= '<tr data-aciklama="' . h($ac) . '" data-sube="' . h($c['sube']) . '"><td>' . h($c['tarih']) . '</td><td class="kf-num">' . h($c['belge_no']) . '</td><td>' . h($c['ilgi']) . '</td><td>' . h($c['unvan']) . '</td><td>' . h($c['aciklama']) . '</td><td class="kf-num kf-giris">' . h($c['giren']) . '</td><td class="kf-num kf-cikis">' . h($c['cikan'])
             . '</td><td class="kf-num' . ($yur < 0 ? ' kf-eksi' : '') . '">' . $para(abs($yur)) . '</td><td>' . $ba($yur) . '</td></tr>';
     }
     $q = 'kasa_cikti.php?' . http_build_query(array_filter(['kasa' => $kasaId, 'bas' => $bas, 'bit' => $bit]));

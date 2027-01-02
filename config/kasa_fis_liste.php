@@ -144,6 +144,8 @@ function kfl_hucreler(PDO $pdo, array $ham): array
         $duzeltildi = (int)($b['durum'] ?? 0) === 0 && $a !== null && !$iptal;   // son işlem SEBO'dan okunur
         $acik2 = (string)($e['aciklama2'] ?? $a['aciklama2'] ?? $r['evrak_no'] ?? '');
         $rz = $rozet[$sid] ?? null;
+        $mf = $a['mf_olustur'] ?? null;
+        $ozel = $e !== null && $e['ozel_kodu'] !== null ? (string)$e['ozel_kodu'] : (string)($a['ozel_kodu'] ?? '');
         $o[] = [
             'id' => $id, 'iptal' => $iptal, 'yon' => (string)$r['yon'], 'tur' => $virman ? 'KV' : 'KF', 'virman' => $virman,
             'kurus' => cari_kurus($r['tutar']), 'pb' => (string)$r['para_birimi'],
@@ -158,14 +160,16 @@ function kfl_hucreler(PDO $pdo, array $ham): array
                 'islem_tipi' => $tip,
                 'giren' => $r['yon'] === 'G' ? $para : '', 'cikan' => $r['yon'] === 'C' ? $para : '',
                 'aciklama' => (string)$r['aciklama'],
-                'ozel_kodu' => (string)(($e['ozel_kodu'] ?? '') ?: ($a['ozel_kodu'] ?? '')),
+                'ozel_kodu' => $ozel,
                 'cari_tipi' => $cariId > 0 ? tr_buyuk((string)($cariTipAd[$cariTip[$cariId] ?? ''] ?? '')) : '',
                 'hareket_tipi' => $tipRef > 0 ? (string)($tipler[$tipRef] ?? '') : ($virman ? 'VİRMAN' : ''),
-                'm' => '', 'bt' => $virman ? 'KV' : 'KF',
+                'm' => $mf === null ? '' : ((int)$mf !== 0 ? '+' : '-'),
+                'bt' => $virman ? 'KV' : 'KF',
                 'ref' => (int)($a['sebo_ref'] ?? 0) > 0 ? (string)(int)$a['sebo_ref'] : '',
-                'ilgi' => '', 'i_ref' => '',
+                'ilgi' => trim((string)($a['ilgi_bt'] ?? '')),
+                'i_ref' => (int)($a['ilgi_ref'] ?? 0) > 0 ? (string)(int)$a['ilgi_ref'] : '',
                 'tc_ref' => (int)($a['ters_ref'] ?? 0) > 0 ? (string)(int)$a['ters_ref'] : '',
-                'muh_fis' => '',
+                'muh_fis' => (int)($a['mh_fis_ref'] ?? 0) > 0 ? (string)(int)$a['mh_fis_ref'] : '',
                 'sube' => (int)($a['sube_ref'] ?? 0) > 0 ? (string)($sube[(int)$a['sube_ref']] ?? (int)$a['sube_ref']) : '',
                 'x' => '',
                 'islem' => $iptal ? 'İPTAL' : ($duzeltildi ? (string)$a['user_act'] : 'YENİ KAYIT'),
@@ -227,7 +231,7 @@ function kfl_bag(PDO $pdo, int $fisId): ?array
 
 // ── İkinci Sil ──────────────────────────────────────────────────────────────
 
-/** İkinci Sil neden yapılamaz? null = yapılabilir. Yalnız İptal, kaynağı ve SEBO bağı olmayan fişte. */
+/** İkinci Sil neden yapılamaz? null = yapılabilir. Yalnız İptal edilmiş ve engel taşımayan fişte. */
 function kfl_ikinci_sil_engeli(PDO $pdo, ?array $h): ?string
 {
     if ($h === null || kfl_silinmis($pdo, $h)) return 'Hareket bulunamadı.';
@@ -238,18 +242,36 @@ function kfl_ikinci_sil_engeli(PDO $pdo, ?array $h): ?string
     $b = kfl_bag($pdo, kf_ek_sahibi($h));
     if ($b !== null) {
         $a = $b['ayna'];
-        if ($a !== null && (int)$a['ters_ref'] > 0) return 'Fişin ters kaydı var, silinemez.';
-        if ($a === null || (int)$a['silindi'] !== 1) return 'Fiş iptal edildi ama silinmedi: ikinci silme, köprünün yeni sürümünü bekliyor.';
+        if ($a !== null && (int)$a['silindi'] === 1) return null;   // SEBO'da zaten silinmiş: yerelde listeden kaldırılır
+        if ($a !== null && (int)($a['ters_ref'] ?? 0) > 0) return 'Fişin ters kaydı var, silinemez.';
+        if ($a !== null && (int)($a['mh_fis_ref'] ?? 0) > 0) return 'Fiş SEBO\'da muhasebeleştirilmiş, silinemez.';
+        $tip = trim((string)($a['belge_tipi'] ?? ''));
+        $ilgi = trim((string)($a['ilgi_bt'] ?? ''));
+        if ($a !== null && $ilgi !== '' && $ilgi !== $tip) return 'Fiş SEBO\'da başka bir belgeye bağlı (' . $ilgi . '), silinemez.';
+        if ($a !== null && (int)($a['etkisiz'] ?? 0) !== 0) return 'Virmanın karşı satırı doğrudan silinemez.';
+        if (!function_exists('sebo_sg_acik') || sebo_sg_acik($pdo, 'kasa') === null) {
+            return 'Bu fiş SEBO\'da iptal edilmiş; kalıcı silmek için SEBO eşitlemesi açık olmalı (ya da SEBO programından silin).';
+        }
+        $enAz = defined('SEBO_KASA_EK_AJAN') ? SEBO_KASA_EK_AJAN : '1.36.0';
+        $s = trim((string)$pdo->query('SELECT ajan_surum FROM sebo_kopru WHERE id = 1')->fetchColumn());
+        if ($s !== '' && version_compare($s, $enAz, '<')) {
+            return 'Kalıcı silme için köprü programı ' . $enAz . ' ya da yenisi gerekli (şu an ' . $s . '). Yönetici SEBO Eşleme › Köprü sekmesinden yeni paketi kurmalı.';
+        }
     }
     return null;
 }
 
-/** İkinci Sil: fiş listeden kalkar, kaydı veritabanında durur. */
+/** İkinci Sil: SEBO'ya bağlıysa SEBO'dan silme işi kuyruğa konur (doğrulanınca listeden kalkar); değilse hemen listeden kalkar. Kayıt veritabanında durur. */
 function kfl_ikinci_sil(PDO $pdo, int $id, int $uid): array
 {
     $h = kasa_hareket_oku($pdo, $id);
     if (($e = kfl_ikinci_sil_engeli($pdo, $h)) !== null) return kasa_hata($e);
-    kf_ek_yaz($pdo, kf_ek_sahibi($h), ['silindi_at' => date('Y-m-d H:i:s'), 'silindi_by' => $uid], $uid);
+    $sahip = kf_ek_sahibi($h);
+    $b = kfl_bag($pdo, $sahip);
+    if ($b !== null && ($b['ayna'] === null || (int)$b['ayna']['silindi'] !== 1)) {
+        return sebo_sg_kasa_sil($pdo, $sahip, $uid);
+    }
+    kf_ek_yaz($pdo, $sahip, ['silindi_at' => date('Y-m-d H:i:s'), 'silindi_by' => $uid], $uid);
     if (function_exists('audit_log_event')) audit_log_event('delete', 'kasa', $id, null, ['kayit' => 'hareket', 'belge_no' => (string)$h['belge_no'], 'listeden_kaldirildi' => true], $uid);
     return ['ok' => true, 'hata' => null, 'id' => $id, 'belge_no' => (string)$h['belge_no']];
 }
