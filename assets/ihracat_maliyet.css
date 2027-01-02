@@ -88,6 +88,10 @@
 .im-giris { width: 7.5em; text-align: right; font-variant-numeric: tabular-nums; box-sizing: border-box; padding-inline: 7px; }
 .im-giris-fire { width: 5.2em; min-width: 68px; }
 .im-giris-fiyat { width: 6.2em; min-width: 78px; }
+.im-giris-fiyat.im-fiyat-yenilendi,
+.pt.pt.pt .im-satirlar input.im-giris-fiyat.im-fiyat-yenilendi { border-color: var(--warn, #b45309); background: var(--warn-soft, #fff4db); box-shadow: 0 0 0 2px color-mix(in srgb, var(--warn, #b45309) 25%, transparent); }
+html[data-theme="dark"] .im-giris-fiyat.im-fiyat-yenilendi,
+html[data-theme="dark"] .pt.pt.pt .im-satirlar input.im-giris-fiyat.im-fiyat-yenilendi { border-color: #f5b04c; background: #3b2d14; color: #fff3d6; box-shadow: 0 0 0 2px rgba(245, 176, 76, .28); }
 .im-giris-tutar { width: 8.2em; min-width: 102px; }
 .im-giris-miktar { width: 6.2em; min-width: 78px; }
 /* Birden çok araç yüklemesi olan fatura */
@@ -743,6 +747,8 @@ html.im-cercevede .im-taslak-bar { left: 0; }
   .pt.pt.pt table.tablo-kart.im-satirlar tbody tr > td.im-h-mf { order: 5; }
   .pt.pt.pt table.tablo-kart.im-satirlar tbody tr > td.im-h-giris { gap: 0; }
   .pt.pt.pt table.tablo-kart.im-satirlar tbody tr > td.im-h-giris > input:not([type="hidden"]) { min-height: 38px; border: 0; border-radius: 0; }
+  .pt.pt.pt table.tablo-kart.im-satirlar tbody tr > td.im-h-fiyat:has(.im-fiyat-yenilendi) { border-color: var(--warn, #b45309); background: var(--warn-soft, #fff4db); }
+  html[data-theme="dark"] .pt.pt.pt table.tablo-kart.im-satirlar tbody tr > td.im-h-fiyat:has(.im-fiyat-yenilendi) { border-color: #f5b04c; background: #3b2d14; }
   .pt.pt.pt table.tablo-kart.im-satirlar tbody tr > td > span:is(.im-kaynak-alt, .im-kayitli-not) { padding: 0 6px 3px; }
   .pt.pt.pt table.tablo-kart.im-satirlar tbody tr > td:not(.im-h-urun, .im-h-amb, .im-h-kz, .im-h-giris) { padding: 0 8px 5px; }
   .pt.pt.pt table.tablo-kart.im-satirlar tbody tr > td:not(.im-h-urun, .im-h-amb, .im-h-kz, .im-h-giris)::before { margin-inline: -8px; }
