@@ -321,7 +321,8 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     await git(t, 'kasa_fisleri.php?kasa=' + KID);
     ok('yatay taşma yok; liste görünür, üst çubuk ekranda', (await tasma(t)) <= 0 && (await gorunurSay(t, SATIR)) === 7 && await t.$eval('.kf-top', e => e.getBoundingClientRect().right <= innerWidth + 1));
     await shot(t, 'kasa_tablet');
-    ok('tablet Ekstre: pencere ekran genişliğinde (796), sayfa taşmaz', await ac(t, 'ekstre') && (await en(t)) === 796 && (await tasma(t)) <= 0, await olcu(t));
+    // 820'de sayfanın kendi kaydırma çubuğu var: pencere çubuktan kalan alanı iki yanda 12px boşlukla doldurur
+    ok('tablet Ekstre: pencere görünür alanı doldurur (iki yanda 12px), sayfa taşmaz', await ac(t, 'ekstre') && (await en(t)) === (await t.evaluate(() => document.documentElement.clientWidth)) - 24 && (await en(t)) > 700 && (await tasma(t)) <= 0, await olcu(t));
     await buyut(t);
     ok('tablet Ekstre › Büyüt: tüm ekran', (await olcu(t)) === '0,0,820,1000', await olcu(t));
     await t.context().close();
