@@ -239,7 +239,7 @@ ok('?sekme=cikis_neden: Çıkış sekmesi seçili, Fire listede', (bool)preg_mat
 echo "\n=== 9. Fiş sayfaları (Parça B) ===\n";
 $FB = stok_t_ornek_fisler($db, $O);
 $sayfalar = ['giris' => 'stok_giris_fisleri.php', 'cikis' => 'stok_cikis_fisleri.php', 'transfer' => 'transfer_fisleri.php'];   // v558: dönüşüm türü/sayfası kaldırıldı (sayfa 410 tombstone)
-foreach ($sayfalar as $tur => $f) {
+foreach (['cikis' => 'stok_cikis_fisleri.php', 'transfer' => 'transfer_fisleri.php'] as $tur => $f) {
     $r = get($f); $b = bolge($r['govde']);
     ok("$f: 200, uyarı yok, HTML dengeli, csrf, liste + boş detay", uyari_yok($r) && $r['kod'] === 200 && html_hata($b) === [] && form_hata($b) === [] && str_contains($b, 'id="stListe"') && str_contains($b, 'Soldan bir fiş seçin'), json_encode([html_hata($b), form_hata($b), $r['hata']]));
     ok("$f: sekme şeridinde aktif sekme + data-sayfa=fis", str_contains($b, 'data-sayfa="fis" data-tur="' . $tur . '"') && (bool)preg_match('/href="' . preg_quote($f, '/') . '" aria-current="page"/', $b));
@@ -249,15 +249,22 @@ foreach ($sayfalar as $tur => $f) {
         && str_contains($b, 'name="eksiye_izin" value="0"') && str_contains($b, '<template id="stSatirSablon">') && str_contains($b, 'id="stFisVeri"') && str_contains($b, 'st-ana st-ana--detay st-ana--form'), json_encode([html_hata($b), form_hata($b), $r['hata']]));
     ok("$f ?yeni=1: miktar inputmode, mobil 3 adım başlıkları, alt eylem çubuğu Kaydet", str_contains($b, 'name="miktar[]"') && str_contains($b, 'inputmode="numeric"') && substr_count($b, 'class="st-adim"') >= 3 && str_contains($b, 'data-kaydet>Kaydet</button>'));
 }
+// Stok Giriş Fişleri — SEBO ikizi tek liste + taşınabilir kutulu pencere
+$r = get('stok_giris_fisleri.php'); $b = bolge($r['govde']);
+ok('stok_giris_fisleri.php: 200, uyarı yok, HTML dengeli, mavi çubuk, birleşik tablo (#sgListe), sekme şeridi YOK', uyari_yok($r) && $r['kod'] === 200 && html_hata($b) === [] && form_hata($b) === []
+    && str_contains($b, 'id="sgPage"') && str_contains($b, 'id="sgListe"') && str_contains($b, 'id="sgBasTarih"') && !str_contains($b, 'st-sekmeler'), json_encode([html_hata($b), form_hata($b), $r['hata']]));
 $r = get('stok_giris_fisleri.php', ['yeni' => '1']); $b = bolge($r['govde']);
-ok('giriş formu: neden (sistem nedenleri), cari datalist (3 cari), PB + kur (TRY → kur kapalı), fiyat/KDV/tutar sütunları', str_contains($b, '>ALIŞ</option>') && substr_count(substr($b, (int)strpos($b, 'id="stCariListe"')), '<option value=') >= 3
-    && (bool)preg_match('/name="kur"[^>]*disabled/', $b) && str_contains($b, 'name="birim_fiyat[]"') && str_contains($b, 'name="kdv_orani[]"') && !str_contains($b, 'st-form--fiyatsiz'));
-ok('giriş formu: Kantardan doldur + kantar modalı (.pm-overlay > .pm-dialog.st-dialog > form, GET, 2 aday Merkez; Şube kantarı da kısıtsızda görünür)', str_contains($b, 'data-st-modal="kantar"')
+ok('stok_giris_fisleri.php ?yeni=1: kutulu pencere formu (islem=fis_kaydet, tur=giris, istek_anahtari, eksiye_izin=0), satır şablonu, #sgFormVeri, HTML dengeli', uyari_yok($r) && html_hata($b) === [] && form_hata($b) === []
+    && str_contains($b, 'id="sgDetay"') && str_contains($b, 'name="islem" value="fis_kaydet"') && str_contains($b, 'name="tur" value="giris"')
+    && (bool)preg_match('/name="istek_anahtari" value="[0-9a-f]{24}"/', $b) && str_contains($b, 'name="eksiye_izin" value="0"') && str_contains($b, '<template id="sgSatirSablon">') && str_contains($b, 'id="sgFormVeri"'), json_encode([html_hata($b), form_hata($b), $r['hata']]));
+ok('giriş formu: neden (sistem nedenleri), cari datalist (3 cari), PB + kur (TRY → kur kapalı), fiyat/KDV/tutar sütunları', str_contains($b, '>ALIŞ</option>') && substr_count(substr($b, (int)strpos($b, 'id="sgCariDl"')), '<option value=') >= 3
+    && (bool)preg_match('/name="kur"[^>]*disabled/', $b) && str_contains($b, 'name="birim_fiyat[]"') && str_contains($b, 'name="kdv_orani[]"'));
+ok('giriş formu: Kantardan doldur + kantar modalı (.pm-overlay > .pm-dialog.st-dialog > form, GET, 3 aday)', str_contains($b, 'data-sg-kantar-ac')
     && (bool)preg_match('/<div class="pm-overlay" id="stModalKantar" hidden><div class="pm-dialog st-dialog[^"]*"[^>]*>.*?<form method="get" action="stok_giris_fisleri\.php" data-st-kantar-form>/s', $b) && substr_count($b, 'name="kantar_id"') === 3);
 ok('kantar adayı: net 6.120 kg (dara düşülmüş), öneri JSON (kart + cari eşleşti)', str_contains($b, '6.120 kg') && (bool)preg_match('/name="kantar_id" value="' . $O['kantar']['k1'] . '" data-oneri="([^"]+)"/', $b, $om) && ($oj = json_decode(html_entity_decode($om[1]), true)) && $oj['miktar_milli'] === 6120000 && $oj['kart_id'] === $K['Domates (Salkım)'] && $oj['cari_id'] === $O['cari']['Örnek Tarım Ltd.']);
 $r = get('stok_giris_fisleri.php', ['yeni' => '1', 'kantar_id' => (string)$O['kantar']['k1']]); $b = bolge($r['govde']);
-ok('?yeni=1&kantar_id= (JS kapalı yol): form kantardan dolu (kaynak_modul=kantar, kart Domates, miktar 6.120, bilgi şeridi)', str_contains($b, 'name="kaynak_modul" value="kantar"') && str_contains($b, 'name="kaynak_id" value="' . $O['kantar']['k1'] . '"')
-    && str_contains($b, 'name="kart_id[]" value="' . $K['Domates (Salkım)'] . '"') && str_contains($b, 'name="miktar[]" value="6.120"') && str_contains($b, 'Kantar #1201'));
+ok('?yeni=1&kantar_id= (JS kapalı yol): form kantardan dolu (kaynak_modul=kantar, kart Domates, miktar 6120, bilgi şeridi)', str_contains($b, 'name="kaynak_modul" value="kantar"') && str_contains($b, 'name="kaynak_id" value="' . $O['kantar']['k1'] . '"')
+    && str_contains($b, 'name="kart_id[]" value="' . $K['Domates (Salkım)'] . '"') && str_contains($b, 'name="miktar[]" value="6120"') && str_contains($b, 'Kantar #1201'));
 $r = get('stok_cikis_fisleri.php', ['yeni' => '1']); $b = bolge($r['govde']);
 ok('çıkış formu: cari yokken fiyat sütunları gizli (st-form--fiyatsiz), Kantardan doldur YOK', str_contains($b, 'st-form--fiyatsiz') && !str_contains($b, 'data-st-modal="kantar"') && !str_contains($b, 'id="stModalKantar"'));
 $r = get('transfer_fisleri.php', ['yeni' => '1']); $b = bolge($r['govde']);
@@ -273,21 +280,21 @@ ok('Düzelt formu: fis_duzelt + fiş kimliği, "Güncelle", Vazgeç fişe döner
 $r = stok_t_istek(['dosya' => 'transfer_fisleri.php', 'get' => ['id' => (string)$FB['transfer']], 'aktif_depo' => 'Şube Depo', 'depolar' => ['Şube Depo']]);
 ok('aktif depo Şube: aynı transfer "Gelen" ve görünür (hedef depo)', str_contains($r['govde'], '>Gelen</span>') && str_contains($r['govde'], 'class="st-unvan">TRF-'));
 $r = stok_t_istek(['dosya' => 'stok_giris_fisleri.php', 'get' => ['id' => (string)$FB['cari_alis']], 'depolar' => ['Şube Depo'], 'aktif_depo' => 'Şube Depo']);
-ok('başka depodaki fiş: detay yok, "aktif deponuzda görünmüyor"', str_contains($r['govde'], 'aktif deponuzda görünmüyor') && !str_contains($r['govde'], 'class="st-unvan">GRS-'));
+ok('başka depodaki fiş: detay yok, "aktif deponuzda görünmüyor"', str_contains($r['govde'], 'aktif deponuzda görünmüyor') && !str_contains($r['govde'], 'IRS-1001'));
 $r = get('stok_giris_fisleri.php', ['id' => (string)$FB['cari_alis']]); $b = bolge($r['govde']);
-ok('cari alış detayı: cari bağlantısı, evrak, fiyat/KDV/tutar, cari hareket belge no (ADK-)', str_contains($b, 'Cari: <a href="cari_kartlari.php?id=' . $O['cari']['Örnek Tarım Ltd.'] . '">') && str_contains($b, 'Evrak: IRS-1001') && str_contains($b, 'Birim fiyat') && str_contains($b, '1,80') && (bool)preg_match('/Cari hareketi: <a[^>]*>ADK-/', $b));
+ok('cari alış detayı: cari, irsaliye, fiyat/KDV/tutar, cari hareket belge no (ADK-)', str_contains($b, 'Örnek Tarım Ltd.') && str_contains($b, 'IRS-1001') && str_contains($b, '1,8') && (bool)preg_match('/Cari Hareket: <a[^>]*><b>ADK-/', $b));
 $r = get('stok_giris_fisleri.php', ['id' => (string)$FB['cari_alis'], 'parca' => 'detay'], ['server' => ['HTTP_X_REQUESTED_WITH' => 'fetch']]);
-ok('parca=detay: yalnız <section id="stDetay"> (header/footer YOK)', $r['kod'] === 200 && str_starts_with(trim($r['govde']), '<section class="st-detay st-fis-detay" id="stDetay"') && !str_contains($r['govde'], '<html'));
+ok('parca=detay: yalnız <div class="sg-detay" id="sgDetay"> (header/footer YOK)', $r['kod'] === 200 && str_starts_with(trim($r['govde']), '<div class="sg-detay" id="sgDetay"') && !str_contains($r['govde'], '<html'));
 ok('parca=detay başka türün fişi → 404', get('stok_cikis_fisleri.php', ['id' => (string)$FB['cari_alis'], 'parca' => 'detay'])['kod'] === 404);
 $r = get('stok_giris_fisleri.php', ['parca' => 'kantar_oneri', 'kantar_id' => (string)$O['kantar']['k1']]);
 ok('parca=kantar_oneri: JSON öneri (6.120 kg)', ($j = js($r)) && $j['ok'] === true && $j['oneri']['miktar_milli'] === 6120000);
 $r = get('stok_giris_fisleri.php', ['kopya' => (string)$FB['cari_alis']]); $b = bolge($r['govde']);
-ok('?kopya=ID: form, satır dolu (200 adet, 1,80, %20), cari dolu, "kopyalandı" bilgisi, evrak boş', str_contains($b, 'id="stFisForm"') && str_contains($b, 'name="miktar[]" value="200"') && str_contains($b, 'name="birim_fiyat[]" value="1,80"')
-    && str_contains($b, '<option value="20" selected>') && str_contains($b, 'name="cari_id" value="' . $O['cari']['Örnek Tarım Ltd.'] . '"') && str_contains($b, 'fişinden kopyalandı') && str_contains($b, 'name="evrak_no" maxlength="60" value=""'));
+ok('?kopya=ID: form, satır dolu (200 adet, 1,8, %20), cari dolu, "kopyalandı" bilgisi, evrak boş', str_contains($b, 'id="sgDetay"') && str_contains($b, 'name="miktar[]" value="200"') && str_contains($b, 'name="birim_fiyat[]" value="1,8"')
+    && str_contains($b, '<option value="20" selected>') && str_contains($b, 'name="cari_id" id="sgCariId" value="' . $O['cari']['Örnek Tarım Ltd.'] . '"') && str_contains($b, 'kopyalandı') && str_contains($b, 'name="evrak_no" value=""'));
 $r = get('stok_giris_fisleri.php', ['durum' => 'iptal']);
-ok('liste süzgeci ?durum=iptal: yalnız iptal fişleri (st-satir--iptal), çip aria-current', substr_count($r['govde'], 'class="st-satir st-fis-satir st-satir--iptal"') === 1 && substr_count($r['govde'], 'class="st-satir st-fis-satir"') === 0 && (bool)preg_match('/class="st-cip" href="[^"]*durum=iptal[^"]*" aria-current="true"/', $r['govde']));
+ok('liste süzgeci ?durum=iptal: yalnız iptal fişleri (sg-iptal) + süzgeç çipi', substr_count($r['govde'], 'class="sg-iptal"') === 1 && substr_count($r['govde'], 'data-sg-satir') === 1 && str_contains($r['govde'], 'Yalnız iptaller'));
 $r = get('stok_giris_fisleri.php', ['ara' => 'IRS-1001']);
-ok('liste ara=evrak no: 1 fiş', substr_count($r['govde'], 'class="st-satir st-fis-satir') === 1);
+ok('liste ara=evrak no: 1 fiş', substr_count($r['govde'], 'data-sg-satir') === 1);
 
 echo "\n=== 10. stok_kaydet: fis_kaydet / fis_iptal ===\n";
 $nd = []; foreach (stok_tanim_listesi($db, 'giris_neden') as $t) $nd[$t['ad']] = (int)$t['id']; foreach (stok_tanim_listesi($db, 'cikis_neden') as $t) $nd[$t['ad']] = (int)$t['id'];
@@ -396,7 +403,7 @@ stok_t_depo_gecis($db, false);
 $r = get('stok_giris_fisleri.php', ['yeni' => '1']);
 $b = bolge($r['govde']);
 ok('geçiş kapalı: giriş formu uyarı (data-depo-gecis) + Kaydet disabled + depo seçeneği yok, HTML dengeli', uyari_yok($r) && html_hata($b) === [] && str_contains($b, 'data-depo-gecis') && str_contains($b, 'nda yeni depo sistemine geçişi tamamlayın.')
-    && (bool)preg_match('/data-kaydet disabled/', $b) && (bool)preg_match('/<select name="depo" required><option value="">Depo Tanımları geçişi bekleniyor<\/option><\/select>/', $b), substr($b, 0, 300));
+    && (bool)preg_match('/data-sg-kaydet disabled/', $b) && (bool)preg_match('/<select[^>]*name="depo"[^>]*><option value=""(?: selected)?>Depo Tanımları geçişi bekleniyor<\/option><\/select>/', $b), substr($b, 0, 300));
 $f0 = say('stok_fisler');
 $r = post(['islem' => 'fis_kaydet', 'tur' => 'giris', 'tarih' => date('Y-m-d'), 'depo' => 'Merkez Depo', 'neden_id' => (string)stok_tanim_listesi($db, 'giris_neden')[0]['id'],
     'kart_id' => [(string)$K['Domates (Salkım)']], 'kart_ara' => [''], 'miktar' => ['5'], 'birim' => [''], 'birim_fiyat' => [''], 'kdv_orani' => [''], 'lot' => [''], 'yon' => ['G']]);

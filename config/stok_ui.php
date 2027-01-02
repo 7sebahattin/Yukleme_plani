@@ -574,6 +574,10 @@ function stok_fis_sayfa(string $tur): string { return stok_fis_turleri()[$tur]['
 /** ?parca= kısmi yanıtları (header/footer YOK). Yanıt verildiyse true (çağıran exit eder). */
 function stok_fis_parca(PDO $pdo, string $tur): bool
 {
+    if ($tur === 'giris') {
+        require_once __DIR__ . '/stok_giris_liste.php';
+        return sgl_parca($pdo);
+    }
     $parca = (string)($_GET['parca'] ?? '');
     if ($parca === '') return false;
     if ($parca === 'detay') {
@@ -992,6 +996,10 @@ function stok_modal_kantar(PDO $pdo): string
  */
 function stok_fis_sayfa_govde(PDO $pdo, string $tur): string
 {
+    if ($tur === 'giris') {
+        require_once __DIR__ . '/stok_giris_liste.php';
+        return sgl_sayfa_html($pdo);
+    }
     $M = stok_fis_metin($tur); $sayfa = stok_fis_sayfa($tur);
     $F = stok_fis_filtre();
     $L = stok_fis_listesi_filtreli($pdo, $tur, $F);

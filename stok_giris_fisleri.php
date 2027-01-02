@@ -13,6 +13,7 @@ require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/stok_core.php';
 require_once __DIR__ . '/config/stok_ui.php';
 require_once __DIR__ . '/config/sebo_stok_giris.php';   // v712: SEBO ile eşit fişler (rozet, bekleyenler, canlı liste)
+require_once __DIR__ . '/config/stok_giris_liste.php';  // SEBO ikizi tek liste + kutulu fiş penceresi
 $auth_user = require_login();
 if (!muhasebe_sayfa_can('stok_giris_fisleri')) { forbidden(); }
 stok_kapi('read');
@@ -20,11 +21,13 @@ stok_no_store();
 $pdo = db();
 stok_sayfa_kapisi($pdo);
 
-if (stok_fis_parca($pdo, 'giris')) exit;   // kısmi yanıt
+if (stok_fis_parca($pdo, 'giris')) exit;   // kısmi yanıt / yazdırma / Excel
 
 render_header('Stok Giriş Fişleri');
 stok_assets();
+sgl_assets();
 render_flash();
 echo stok_fis_sayfa_govde($pdo, 'giris');
 stok_scripts();
+sgl_scripts();
 render_footer();
