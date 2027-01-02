@@ -932,7 +932,7 @@ function kasa_duzelt_engeli(PDO $pdo, array $r): ?string
 
 /**
  * Düzelt: eski sürüm iptal + aynı belge numarasıyla yeni sürüm, TEK transaction (defter INSERT-only kalır; biri olmazsa ikisi de geri alınır).
- * Tür değişmez. Virmanda hangi bacaktan gelinirse gelinsin kaynak satır düzeltilir. $g: kasa_hareket_ekle / kasa_virman_ekle girdisi.
+ * Tahsilat, tediye, gelir ve gider birbirine dönebilir (yön değişse de belge no aynı kalır); virman, açılış ve kaynaklı türler değişmez. Virmanda hangi bacaktan gelinirse gelinsin kaynak satır düzeltilir. $g: kasa_hareket_ekle / kasa_virman_ekle girdisi.
  * $ek(int $eskiId, int $yeniId): aynı transaction içinde çalışır; InvalidArgumentException atarsa düzeltme yapılmaz (SEBO eşitlemesi).
  * @return array ekleme dönüşü + `eski_id`
  */
@@ -952,7 +952,9 @@ function kasa_hareket_duzelt(PDO $pdo, int $id, array $g, int $uid, ?callable $e
     $kasalar = [(int)$r['kasa_id']];
     if ($virman && !empty($r['bagli_id'])) $kasalar[] = (int)(kasa_hareket_oku($pdo, (int)$r['bagli_id'])['kasa_id'] ?? $r['kasa_id']);
     foreach ($virman ? ['kaynak_kasa_id', 'hedef_kasa_id'] : ['kasa_id'] as $k) if ((int)($g[$k] ?? 0) > 0) $kasalar[] = (int)$g[$k];
-    $g = ['tur' => (string)$r['tur']] + $g;
+    $degisir = ['cari_tahsilat', 'cari_odeme', 'gelir', 'gider'];   // v783: SEBO'daki gibi yön düzeltilebilir
+    $tur = in_array((string)$r['tur'], $degisir, true) && in_array((string)($g['tur'] ?? ''), $degisir, true) ? (string)$g['tur'] : (string)$r['tur'];
+    $g = ['tur' => $tur] + $g;
     $pdo->beginTransaction();
     try {
         kasa_kart_kilitle($pdo, array_values(array_unique($kasalar)));   // transaction'ın ilk okuması kilit olsun

@@ -26,6 +26,7 @@ require_once __DIR__ . '/sebo_palet_esleme.php';
 require_once __DIR__ . '/sebo_ek_ayna_core.php';
 require_once __DIR__ . '/sebo_transfer.php';
 require_once __DIR__ . '/sebo_kasa_fis.php';
+require_once __DIR__ . '/kasa_fis_sema.php';   // v783: Hareket Tipi, Özel Kodu, Açıklama-2
 require_once __DIR__ . '/sebo_cari_fis.php';
 require_once __DIR__ . '/sebo_alis_core.php';
 require_once __DIR__ . '/sebo_fatura_belge.php';
@@ -313,6 +314,7 @@ function sebo_sg_esitle_ic(PDO $pdo, string $m, array $b): void
                 }
             }
             sebo_sg_bag_yaz($pdo, $m, (int)$bag['id'], ['durum' => 'esit', 'icerik' => $icerik, 'neden' => ''] + $damga);
+            if ($m === 'kasa') kf_ek_aynadan($pdo, (int)($damga['fis_id'] ?? $bag['fis_id']), $b);   // yerinde; fiş yeniden açılmaz
         }
         $pdo->commit();
     } catch (InvalidArgumentException $e) {
@@ -541,7 +543,7 @@ function sebo_sg_duzelt_yuk(PDO $pdo, string $m, array $bag, array $f, int $uid,
     } elseif ($m === 'kasa') {
         $y = sebo_kf_yuk($pdo, $f, $kul, $kasaTip > 0 ? $kasaTip : (int)$b['hareket_tipi_ref'], $koru);
         if ((int)$b['sube_ref'] > 0) $y['fis']['sube_ref'] = (int)$b['sube_ref'];
-        if ($y['fis']['virman_kasa_ref'] > 0 && (int)$b['hareket_tipi_ref'] > 0) $y['fis']['hareket_tipi_ref'] = (int)$b['hareket_tipi_ref'];
+        if ($y['fis']['virman_kasa_ref'] > 0 && $kasaTip <= 0 && (int)$b['hareket_tipi_ref'] > 0) $y['fis']['hareket_tipi_ref'] = (int)$b['hareket_tipi_ref'];
     } else {
         $y = sebo_sg_yuk($pdo, $f, $kul, $koru);
         if ($y['fis']['sube_ref'] !== (int)$b['sube_ref']) throw new InvalidArgumentException('SEBO\'da fişin deposu (şubesi) değiştirilemez, belge numarası o şubenindir. Fişi iptal edip yeni depoda yeniden girin.');
@@ -618,12 +620,15 @@ function sebo_sg_duzelt(PDO $pdo, int $fisId, array $g, int $uid): array
  */
 function sebo_sg_kasa_duzelt(PDO $pdo, int $id, array $g, int $uid, int $kasaTip = 0): array
 {
-    if (!sebo_sg_hazir($pdo, 'kasa')) return kasa_hareket_duzelt($pdo, $id, $g, $uid);
+    $ekTasi = static function (int $eski, int $yeni) use ($pdo, $g, $uid): void { kf_ek_tasi($pdo, $eski, $yeni, $g, $uid); };
+    if (!sebo_sg_hazir($pdo, 'kasa')) return kasa_hareket_duzelt($pdo, $id, $g, $uid, $ekTasi);
     if (!sebo_sg_kilit($pdo, 5)) return kasa_hata('SEBO eşitlemesi sürüyor; birkaç saniye sonra yeniden deneyin.');
     try {
         $f = sebo_kf_oku($pdo, $id);
         $yeniFis = $f === null || sebo_sg_bag($pdo, 'kasa', (int)$f['id']) === null;
-        $s = kasa_hareket_duzelt($pdo, $id, $g, $uid, $yeniFis ? null : static function (int $eski, int $yeni) use ($pdo, $uid, $kasaTip, &$yeniFis): void {
+        $s = kasa_hareket_duzelt($pdo, $id, $g, $uid, static function (int $eski, int $yeni) use ($pdo, $uid, $kasaTip, $ekTasi, &$yeniFis): void {
+            $ekTasi($eski, $yeni);   // SEBO yükü yeni sürümün ek alanlarını okur
+            if ($yeniFis) return;
             try {
                 $yeniFis = sebo_sg_bag_tasi($pdo, 'kasa', $eski, $yeni, $uid, $kasaTip);
             } catch (InvalidArgumentException $e) {

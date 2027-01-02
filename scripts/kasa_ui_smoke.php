@@ -14,6 +14,7 @@ if ($kod !== 0) { fwrite(STDERR, "kurulum başarısız:\n" . implode("\n", $cikt
 putenv('KASA_E2E_DB=' . $DB);
 require_once __DIR__ . '/_kasa_test_lib.php';
 require_once $ROOT . '/config/siparis_invoice.php';
+require_once $ROOT . '/config/kasa_fis_sema.php';
 register_shutdown_function(static function () use ($DB): void { @unlink($DB); });
 $db = db();
 $IS_ADMIN = true; $UID = 1;
@@ -22,7 +23,7 @@ function get(string $dosya, array $get = [], array $ek = []): array { return kas
 function post(array $p, bool $json = true, array $ek = []): array { return kasa_t_istek_cagri(['dosya' => 'kasa_kaydet.php', 'post' => $p + ['csrf' => 'test-csrf-belirteci'], 'server' => $json ? ['HTTP_X_REQUESTED_WITH' => 'fetch', 'HTTP_ACCEPT' => 'application/json'] : []] + $ek + ['depolar' => ['Merkez Depo']]); }
 function js(array $r): array { $j = json_decode(trim($r['govde']), true); return is_array($j) ? $j : ['_cozulemedi' => $r['govde']]; }
 function uyari_yok(array $r): bool { return !preg_match('/(Warning|Notice|Deprecated|Fatal error|Parse error|Uncaught)\b/', $r['govde']) && $r['hata'] === null; }
-function bolge(string $h): string { $h = preg_replace('#<template\b[^>]*>.*?</template>#s', '', $h) ?? $h; $a = strpos($h, '<div class="kasa'); if ($a === false) return $h; $b = strpos($h, '<script src=', $a); return $b === false ? substr($h, $a) : substr($h, $a, $b - $a); }
+function bolge(string $h): string { $h = preg_replace('#<template\b[^>]*>.*?</template>#s', '', $h) ?? $h; $a = strpos($h, '<div class="kf-page'); if ($a === false) $a = strpos($h, '<div class="kasa'); if ($a === false) return $h; $b = strpos($h, '<script src=', $a); return $b === false ? substr($h, $a) : substr($h, $a, $b - $a); }
 function html_hata(string $h): array
 {
     $h = preg_replace('#<script\b[^>]*>.*?</script>#si', '<script></script>', $h) ?? $h;
@@ -82,56 +83,78 @@ ok('kasa yokken fiş sayfası: "İlk kasanızı ekleyin" → kasa_tanimlari.php?
 $r = get('kasa_tanimlari.php', ['yeni' => '1'], ['db' => $bosK]);
 ok('tanımlar boş: "İlk kasanızı ekleyin" + yeni kasa modalı + data-yeni=kart', str_contains($r['govde'], 'İlk kasanızı ekleyin') && str_contains($r['govde'], 'id="ksModalKart"') && str_contains($r['govde'], 'data-yeni="kart"') && str_contains($r['govde'], 'value="KS-001"'));
 
-echo "\n=== 4. Fiş listesi (dolu) ===\n";
-$r = get('kasa_fisleri.php', ['kasa' => (string)$M]); $h = bolge($r['govde']);
-ok('HTTP 200, uyarı yok, kasa.css + kasa.js yüklenir', $r['kod'] === 200 && uyari_yok($r) && str_contains($r['govde'], 'assets/kasa.css?v=') && str_contains($r['govde'], 'assets/kasa.js?v='), (string)$r['hata']);
+echo "\n=== 4. Fiş listesi (dolu, v783 SEBO düzeni) ===\n";
+/** Satırın hücreleri: data-id → sütun → değer (boş sonuç = satır yok). */
+function satirlar(string $h): array
+{
+    $o = [];
+    preg_match_all('#<tr data-id="(\d+)"([^>]*)>(.*?)</tr>#s', $h, $m, PREG_SET_ORDER);
+    foreach ($m as $t) { preg_match_all('/data-col="([a-z_0-9]+)"[^>]*data-val="([^"]*)"/', $t[3], $c); $o[(int)$t[1]] = array_combine($c[1], array_map(static fn($v) => html_entity_decode($v, ENT_QUOTES), $c[2])) + ['_oz' => $t[2]]; }
+    return $o;
+}
+$BAS = ['bas' => '2020-01-01'];
+$r = get('kasa_fisleri.php', ['kasa' => (string)$M] + $BAS); $h = bolge($r['govde']); $L = satirlar($h);
+ok('HTTP 200, uyarı yok, kasa-fisleri.css + kasa-fisleri.js yüklenir (kasa.js yüklenmez)', $r['kod'] === 200 && uyari_yok($r) && str_contains($r['govde'], 'assets/kasa-fisleri.css?v=') && str_contains($r['govde'], 'assets/kasa-fisleri.js?v=') && !str_contains($r['govde'], 'assets/kasa.js'), (string)$r['hata']);
 ok('HTML dengeli, yinelenen id yok, formlarda csrf', !($e = html_hata($h)) && !($e2 = form_hata($h)), implode('; ', $e ?: ($e2 ?? [])));
-ok('Merkez Kasa: bakiye 81.325,50 ₺ (50.000 + 1.500 − 250 + 75,50 − 5.000 + 35.000; 10 iptalli sayılmaz)', str_contains($h, 'data-bakiye="8132550"') && str_contains($h, '81.325,50 ₺'), '');
-ok('sol sütun: Tüm kasalar + 3 görünür kasa (Şube Kasası farklı depoda → görünmez)', str_contains($h, 'MERKEZ KASA') && str_contains($h, 'ÖRNEK BANKA TL') && str_contains($h, 'DÖVİZ KASASI') && !str_contains($h, 'ŞUBE KASASI'));
-ok('genel özet para birimi başına AYRI kutu (TRY ve USD; toplanmaz)', str_contains($h, 'class="ks-genel-kutu" data-pb="TRY"') && str_contains($h, 'class="ks-genel-kutu" data-pb="USD"') && str_contains($h, '1.000,00 $'));
-ok('yürüyen bakiye sütunu (tek kasa + geçerli): Bakiye başlığı', str_contains($h, '>Bakiye</th>') && !str_contains($h, '>Kasa</th>'));
-ok('geçerli süzgeç: iptalli hareket YOK, rozet İPTAL yok', !str_contains($h, 'HATALI GİRİŞ') && !str_contains($h, '>İPTAL<'));
-ok('tür rozetleri: Cari Tahsilat ▲, Gider ▼, Virman ⇄', str_contains($h, 'ks-rozet--giris') && str_contains($h, 'Cari Tahsilat') && str_contains($h, 'ks-rozet--cikis') && str_contains($h, 'Gider Fişi') && str_contains($h, 'ks-rozet--virman'));
-ok('virman satırı "→ Örnek Banka TL" (karşı kasa)', str_contains($h, '→ ÖRNEK BANKA TL'));
-ok('eylem düğmeleri 6 tür (data-ks-form) + alt çubuk + Diğer', preg_match_all('/data-ks-form="(cari_tahsilat|cari_odeme|gelir|gider|virman|acilis)"/', $h) >= 6 && str_contains($h, 'class="ks-eylem-bar"') && str_contains($h, 'data-ks-daha'));
-ok('Kasa Defteri bağlantısı kasa_cikti.php?kasa=ID + XLSX/CSV (reports.export var)', str_contains($h, 'kasa_cikti.php?kasa=' . $M) && str_contains($h, 'bicim=xlsx') && str_contains($h, 'bicim=csv'));
+preg_match_all('#<th data-col="([a-z_0-9]+)"[^>]*>([^<]*)<#', $h, $th);
+ok('23 kolon SEBO sırasında ve SEBO adlarıyla', $th[2] === ['Tarih', 'Belge No', 'Kodu', 'Ünvanı', 'İşlem Tipi', 'Giren', 'Çıkan', 'Açıklama', 'Özel Kodu', 'Cari Tipi', 'Hareket Tipi', 'M!', 'BT', 'Ref', 'İlgi', 'İ.Ref', 'T.Ç. Ref', 'MuhFişNo', 'Şube', 'x', 'İşlem', 'Kullanıcı', 'İ.Zamanı'], implode('|', $th[2]));
+ok('"SEBO Ref" etiketi yok; "x" kolonu varsayılan gizli ve değersiz', !str_contains($h, 'SEBO Ref') && (bool)preg_match('/<th data-col="x"[^>]* hidden/', $h) && !array_filter(array_column($L, 'x')));
+ok('köprüye kadar boş kolonlar tahmin edilmez: M!, İlgi, İ.Ref, MuhFişNo (yerel kayıtta)', !array_filter($L, static fn($s) => $s['m'] . $s['ilgi'] . $s['i_ref'] . $s['muh_fis'] !== ''));
+ok('üst çubuk: F2-Ekle, Çoğalt, F3-Sil, Bul, Düzelt, Virman Fişi, Kasa Özetleri, Kasa Ekstresi, Yazdır, Excel', preg_match_all('/class="kf-tb[^"]*" data-kf="(ekle|cogalt|sil|bul|duzelt|virman|ozet|ekstre)"/', $h) === 8 && str_contains($h, 'cikti=yazdir') && str_contains($h, 'cikti=xlsx'));
+ok('süzgeç: Kasa, Başlangıç Tarihi, Belge No, Getir', str_contains($h, 'name="kasa" id="kfKasa"') && str_contains($h, 'name="bas" id="kfBas"') && str_contains($h, 'name="belge" id="kfBelge"') && str_contains($h, '>Getir</button>'));
+ok("Xls'den Yükle, Mail, WhatsApp, SMS düğmesi yok; \"SEBO'ya gönder\" yok", !preg_match("/Xls'den|>\s*(Mail|WhatsApp|SMS)\b|SEBO'ya/u", $h));
+ok('sol liste / sağ detay YOK: eski iki sütunlu düzen kaldırıldı', !str_contains($h, 'ks-sag') && !str_contains($h, 'id="ksSol"'));
+ok('kasa seçimi: görünen 3 kasa + tüm kasalar (Şube Kasası farklı depoda → görünmez)', str_contains($h, '>MERKEZ KASA</option>') && str_contains($h, '>ÖRNEK BANKA TL</option>') && str_contains($h, '>DÖVİZ KASASI</option>') && str_contains($h, '-TÜM KASALAR-') && !str_contains($h, 'ŞUBE KASASI'));
+$bul = static function (string $ac) use (&$L): array { foreach ($L as $id => $s) if ($s['aciklama'] === $ac) return ['id' => $id] + $s; return []; };
+$t = $bul('ÖRNEK TAHSİLAT'); $g = $bul('ARAÇ YAKITI'); $ip = $bul('HATALI GİRİŞ');
+ok('tahsilat satırı: TAHSİL, Giren 1.500,00, Çıkan boş, cari kodu ve unvanı, BT KF', $t && $t['islem_tipi'] === 'TAHSİL' && $t['giren'] === '1.500,00' && $t['cikan'] === '' && $t['unvan'] === 'ÖRNEK TİCARET A.Ş.' && $t['kod'] !== '' && str_contains($t['_oz'], 'kf-satir--giris'), json_encode($t, JSON_UNESCAPED_UNICODE));
+ok('gider satırı: Çıkan dolu, Giren boş', $g && $g['cikan'] === '250,00' && $g['giren'] === '' && str_contains($g['_oz'], 'kf-satir--cikis'), json_encode($g, JSON_UNESCAPED_UNICODE));
+ok('iptal edilmiş fiş listede durur ve kırmızıdır (silinmez)', $ip && str_contains($ip['_oz'], 'kf-satir--iptal') && str_contains($ip['_oz'], 'data-iptal="1"'));
+$vr = array_filter($L, static fn($s) => str_contains($s['_oz'], 'data-tur="KV"'));
+ok('virman tek kasada tek satır, İşlem Tipi VİRMAN', count($vr) === 1 && str_contains(current($vr)['islem_tipi'], 'VİRMAN'), json_encode($vr, JSON_UNESCAPED_UNICODE));
+ok('kayıt sayısı altta doğru', str_contains($h, 'id="kfToplam">' . count($L) . '<'));
 $r2 = get('kasa_fisleri.php', ['kasa' => (string)$M], ['perms' => ['records.read']]);
-ok('reports.export yoksa XLSX/CSV bağlantısı basılmaz (Kasa Defteri kalır)', !str_contains($r2['govde'], 'bicim=xlsx') && str_contains($r2['govde'], 'data-ks-defter'));
-ok('modallar: form (#ksModalForm, #ksEksik, "Yine de kaydet"), iptal (#ksModalIptal), detay (#ksModalDetay); veri #ksVeri', str_contains($h, 'id="ksModalForm"') && str_contains($h, 'id="ksEksik"') && str_contains($h, 'data-eksik-kaydet') && str_contains($h, 'id="ksModalIptal"') && str_contains($h, 'id="ksModalDetay"') && str_contains($h, 'id="ksVeri"'));
-ok('form: csrf + istek_anahtari + eksiye_izin=0 + geri yerel sayfa; kasa_kaydet.php hedefi', str_contains($h, 'action="kasa_kaydet.php" id="ksForm"') && str_contains($h, 'name="istek_anahtari"') && str_contains($h, 'name="eksiye_izin" value="0"') && str_contains($h, 'name="geri" value="kasa_fisleri.php"'));
-$r = get('kasa_fisleri.php', ['kasa' => (string)$M, 'durum' => 'iptal']); $h = bolge($r['govde']);
-ok('durum=iptal: yalnız iptalli hareket (Hatalı giriş), İPTAL rozeti, bakiye sütunu YOK', str_contains($h, 'HATALI GİRİŞ') && str_contains($h, '>İPTAL<') && !str_contains($h, '>Bakiye</th>'));
-$r = get('kasa_fisleri.php', ['durum' => 'tumu']); $h = bolge($r['govde']);
-ok('tüm kasalar + tümü: Kasa sütunu, bakiye sütunu YOK, kasa başlığı "Tüm kasalar"', str_contains($h, '>Kasa</th>') && !str_contains($h, '>Bakiye</th>') && str_contains($h, 'Tüm kasalar'));
-$r = get('kasa_fisleri.php', ['kasa' => (string)$M, 'tur' => 'gider']); $h = bolge($r['govde']);
-ok('tür süzgeci gider: yalnız gider satırı; bakiye sütunu YOK (süzgeçli)', str_contains($h, 'ARAÇ YAKITI') && !str_contains($h, 'ÖRNEK TAHSİLAT') && !str_contains($h, '>Bakiye</th>'));
-$r = get('kasa_fisleri.php', ['kasa' => (string)$M, 'ara' => 'zzzyok']);
-ok('arama eşleşmez → "Eşleşen hareket yok" + temizle bağlantısı', str_contains($r['govde'], 'Eşleşen hareket yok'));
+ok('reports.export yoksa Excel basılmaz, Yazdır kalır', !str_contains($r2['govde'], 'cikti=xlsx') && str_contains($r2['govde'], 'cikti=yazdir'));
+$r = get('kasa_fisleri.php', ['kasa' => '0'] + $BAS); $T = satirlar(bolge($r['govde']));
+ok('-TÜM KASALAR-: öbür görünen kasaların fişleri de gelir, Şube Kasası gelmez', count($T) > count($L) && !str_contains($r['govde'], 'ŞUBE KASASI'));
+$r = get('kasa_fisleri.php', ['kasa' => (string)$M, 'belge' => $t['belge_no']] + $BAS);
+ok('Belge No süzgeci: yalnız o belge', array_keys(satirlar(bolge($r['govde']))) === [$t['id']]);
+$r = get('kasa_fisleri.php', ['kasa' => (string)$M, 'bas' => date('Y-m-d', strtotime('+1 day'))]);
+ok('Başlangıç Tarihi gelecekte → "Kayıt bulunamadı."', satirlar(bolge($r['govde'])) === [] && str_contains($r['govde'], 'Kayıt bulunamadı.'));
 $r = get('kasa_fisleri.php', ['kasa' => (string)$SUBE]);
-ok('başka depodaki kasa (?kasa=) → uyarı notu, tüm kasalar gösterilir', str_contains($r['govde'], 'bulunamadı ya da aktif deponuzda') && uyari_yok($r));
-$r = get('kasa_fisleri.php', ['kasa' => (string)$D]); $h = bolge($r['govde']);
-ok('Döviz Kasası: bakiye 1.000,00 $; kur alanı JS ile (data-kur)', str_contains($h, '1.000,00 $') && str_contains($h, 'data-kur'));
-$r = get('kasa_fisleri.php', ['kasa' => (string)$M, 'donem' => 'ozel', 'bas' => date('Y-m-d', strtotime('+1 day')), 'bit' => date('Y-m-d', strtotime('+2 days'))]);
-ok('dönem=ozel: tarih aralığı alanları açık; hareket yok → boş durum yok, süzgeç mesajı', !str_contains($r['govde'], '<div class="ks-ozel-tarih" hidden>') && str_contains($r['govde'], 'Eşleşen hareket yok'));
+ok('başka depodaki kasa (?kasa=): kasa adı ve fişi sızmaz', !str_contains($r['govde'], 'ŞUBE KASASI') && uyari_yok($r));
 
-echo "\n=== 5. Detay + kısmi yanıt ===\n";
-$hr = $db->query("SELECT id FROM kasa_hareketler WHERE tur = 'cari_tahsilat' AND aciklama = 'ÖRNEK TAHSİLAT'")->fetchColumn();
-$r = get('kasa_fisleri.php', ['kasa' => (string)$M, 'id' => (string)$hr]); $h = $r['govde'];
-ok('?id= detay modalı AÇIK (hidden yok), belge no KTH-, cari bağlantısı, cari belgesi (TAH-/ALA…), tutar +1.500,00 ₺', (bool)preg_match('/<div class="pm-overlay" id="ksModalDetay">/', $h) && str_contains($h, 'KTH-' . date('Y')) && str_contains($h, 'ÖRNEK TİCARET A.Ş.') && str_contains($h, 'Cari belgesi') && str_contains($h, '+1.500,00 ₺'));
-ok('detay: İptal et düğmesi görünür (data-ks-iptal-ac, hidden değil)', (bool)preg_match('/<button type="button" class="btn ks-btn-tehlike" data-ks-iptal-ac>/', $h));
-$r = get('kasa_fisleri.php', ['id' => (string)$hr, 'parca' => 'detay'], ['server' => ['HTTP_X_REQUESTED_WITH' => 'fetch']]);
-ok('?parca=detay: kısmi yanıt (header/footer YOK), #ksDetay[data-iptal=1]', $r['kod'] === 200 && str_starts_with(trim($r['govde']), '<div class="ks-detay"') && !str_contains($r['govde'], '<html') && str_contains($r['govde'], 'data-iptal="1"') && !html_hata($r['govde']));
-$r = get('kasa_fisleri.php', ['id' => '99999', 'parca' => 'detay']);
-ok('?parca=detay olmayan hareket → 404', $r['kod'] === 404);
-$sh = kasa_hareket_ekle($db, kasa_t_hareket($SUBE, 'acilis', '10,00'), 1);   // kurulum: başka depodaki kasaya hareket (404 senaryosu için)
-$r = get('kasa_fisleri.php', ['id' => (string)$sh['id'], 'parca' => 'detay']);
-ok('aktif depoda görünmeyen kasanın hareketi (?parca=detay) → 404', $r['kod'] === 404);
+echo "\n=== 5. Pencereler ===\n";
+$hr = $t['id'];
+$pen = static fn(array $q): array => get('kasa_fisleri.php', ['parca' => 'pencere'] + $q, ['server' => ['HTTP_X_REQUESTED_WITH' => 'fetch']]);
+$r = get('kasa_fisleri.php', ['id' => (string)$hr]); $h = bolge($r['govde']);
+ok('?id= bağlantısı çalışır: liste + açık pencere, belge no ve cari dolu', $r['kod'] === 200 && (bool)preg_match('/<div class="kf-ortu" id="kfPencere">/', $h) && str_contains($h, $t['belge_no']) && str_contains($h, 'ÖRNEK TİCARET A.Ş.') && !($e = html_hata($h)), implode('; ', $e ?? []));
+$r = $pen(['id' => (string)$hr]); $h = $r['govde'];
+ok('Kasa Fişi penceresi: kısmi yanıt, kasa_kaydet.php formu, csrf, istek_anahtari, eksiye_izin=0, 1.500,00', $r['kod'] === 200 && !str_contains($h, '<html') && str_contains($h, 'action="kasa_kaydet.php"') && str_contains($h, 'name="csrf"') && str_contains($h, 'name="istek_anahtari"') && str_contains($h, 'name="eksiye_izin" value="0"') && str_contains($h, '1.500,00') && !html_hata($h) && !form_hata($h), implode(';', html_hata($h)));
+ok('pencerede SEBO kutuları: Hareket Tipi, Özel Kodu, Açıklama-2; doğrulanmamış Virman kutusu yok', str_contains($h, 'name="sebo_tip"') && str_contains($h, 'name="ozel_kodu"') && str_contains($h, 'name="aciklama2"') && !preg_match('/type="checkbox"[^>]*virman/i', $h));
+ok('ek alan kartı çalışmadan pencere açılır', !kf_ek_hazir($db) && uyari_yok($r));
+ok('olmayan hareketin penceresi 404', $pen(['id' => '99999'])['kod'] === 404);
+$sh = kasa_hareket_ekle($db, kasa_t_hareket($SUBE, 'acilis', '10,00'), 1);   // başka depodaki kasaya hareket
+ok('aktif depoda görünmeyen kasanın hareketi 404', $pen(['id' => (string)$sh['id']])['kod'] === 404);
 $vm = $db->query("SELECT id FROM kasa_hareketler WHERE tur = 'virman' AND yon = 'C'")->fetchColumn();
-$r = get('kasa_fisleri.php', ['id' => (string)$vm, 'parca' => 'detay']);
-ok('virman detayı: Hedef kasa satırı (Örnek Banka TL)', str_contains($r['govde'], 'Hedef kasa') && str_contains($r['govde'], 'ÖRNEK BANKA TL'));
-$ip = $db->query("SELECT id FROM kasa_hareketler WHERE durum = 'iptal'")->fetchColumn();
-$r = get('kasa_fisleri.php', ['id' => (string)$ip, 'parca' => 'detay']);
-ok('iptalli detay: iptal şeridi + neden, data-iptal=0 (iptal düğmesi yok)', str_contains($r['govde'], 'ks-iptal-serit') && str_contains($r['govde'], 'HATALI GİRİŞ İPTALİ') && str_contains($r['govde'], 'data-iptal="0"'));
+$r = $pen(['id' => (string)$vm]);
+ok('Kasa Virman Fişi penceresi: çıkan ve giren kasa', $r['kod'] === 200 && str_contains($r['govde'], 'name="hedef_kasa_id"') && str_contains($r['govde'], 'ÖRNEK BANKA TL') && !html_hata($r['govde']));
+$r = $pen(['id' => (string)$ip['id']]);
+ok('iptal edilmiş fiş açılır, kaydedilemez, iptal nedeni görünür', $r['kod'] === 200 && str_contains($r['govde'], 'HATALI GİRİŞ İPTALİ') && !str_contains($r['govde'], 'data-kf-kaydet'));
+$r = $pen(['kopya' => (string)$hr]);
+ok('Çoğalt: yeni kayıt formu (hareket_ekle), tutar dolu, belge no taşınmaz', str_contains($r['govde'], 'value="hareket_ekle"') && str_contains($r['govde'], '1.500,00') && !str_contains($r['govde'], $t['belge_no']));
+$r = $pen(['tur' => 'ozet', 'kasa' => (string)$M]);
+ok('Kasa Özetleri: TRY ve USD ayrı, Merkez Kasa kalanı 81.325,50, iptal sayılmaz', $r['kod'] === 200 && str_contains($r['govde'], '81.325,50') && str_contains($r['govde'], '1.000,00') && str_contains($r['govde'], 'GENEL TOPLAM') && !html_hata($r['govde']));
+$r = $pen(['tur' => 'ekstre', 'kasa' => (string)$M]);
+ok('Kasa Ekstresi: yürüyen bakiye 81.325,50 ile biter, iptal edilen fiş yok', $r['kod'] === 200 && str_contains($r['govde'], '81.325,50') && !str_contains($r['govde'], 'HATALI GİRİŞ') && !html_hata($r['govde']), substr($r['govde'], 0, 200));
+foreach ([['yazdir', 'Kasa Fişleri'], ['xlsx', 'PK'], ['ozet', 'PK']] as [$ct, $iz]) {
+    $r = get('kasa_fisleri.php', ['kasa' => (string)$M, 'cikti' => $ct] + $BAS);
+    ok("?cikti=$ct çıktısı hatasız", $r['kod'] === 200 && $r['hata'] === null && ($iz === 'PK' ? str_starts_with($r['govde'], 'PK') : str_contains($r['govde'], $iz)), substr($r['govde'], 0, 120) . $r['hata']);
+}
+$r = get('kasa_fisleri.php', ['kasa' => (string)$M, 'cikti' => 'xlsx'], ['perms' => ['records.read']]);
+ok('Excel: reports.export yoksa 403, veri yok', $r['kod'] === 403 && $r['govde'] === '');
+$r = get('kasa_fisleri.php', ['parca' => 'pencere', 'id' => (string)$hr], ['admin' => false]);
+ok('yönetici değil: pencere parçası da kapalı', str_contains((string)$r['hata'], 'forbidden') && !str_contains($r['govde'], 'ÖRNEK'));
 
 echo "\n=== 6. Tanımlar ===\n";
 $r = get('kasa_tanimlari.php'); $h = bolge($r['govde']);
@@ -205,24 +228,11 @@ $r = get('kasa_cikti.php', ['kasa' => (string)$M, 'bicim' => 'csv'], ['perms' =>
 ok('csv: reports.export yoksa forbidden', str_contains((string)$r['hata'], 'forbidden'));
 
 echo "\n=== 10. v528 denetim düzeltmeleri ===\n";
-// iptal / tümü özeti süzgeçle tutarlı
-$r = get('kasa_fisleri.php', ['kasa' => (string)$M, 'durum' => 'iptal']); $h = bolge($r['govde']);
-ok('durum=iptal özeti: data-ozet="iptal", "İptal edilen" etiketi, çıkış 10,00 ₺, Net yok, geçerli toplam (510.000…) YOK', str_contains($h, 'id="ksOzet" data-ozet="iptal"') && str_contains($h, 'İptal edilen') && str_contains($h, '10,00 ₺') && !str_contains($h, '> · Net') && !str_contains($h, '81.325,50'), '');
-$r = get('kasa_fisleri.php', ['kasa' => (string)$M, 'durum' => 'tumu']); $h = bolge($r['govde']);
-ok('durum=tumu özeti: "Geçerli hareketler" etiketi, data-ozet="gecerli", Net var', str_contains($h, 'data-ozet="gecerli"') && str_contains($h, 'Geçerli hareketler') && str_contains($h, 'Net'));
-$r = get('kasa_fisleri.php', ['kasa' => (string)$M]); $h = bolge($r['govde']);
-ok('durum=gecerli (varsayılan) özeti: ek etiket yok (Giriş / Çıkış / Net)', str_contains($h, 'data-ozet="gecerli"') && !str_contains($h, 'Geçerli hareketler') && !str_contains($h, 'İptal edilen'));
-// son sayfadan büyük ?sayfa=N → son sayfaya sınırlanır (yanlış "Henüz hareket yok" değil)
+// uzun liste: tek sayfada hepsi (eski ?sayfa= bağlantısı hata vermez)
 $kc = kasa_kart_kaydet($db, ['ad' => 'Çok Sayfalı Kasa', 'tip' => 'nakit', 'para_birimi' => 'TRY', 'aktif' => '1'], 1);
-for ($i = 0; $i < 105; $i++) { $x = kasa_hareket_ekle($db, kasa_t_hareket((int)$kc['id'], 'acilis', (string)(10 + $i) . ',00', ['aciklama' => 'Sayfa testi ' . $i]), 1); if (empty($x['ok'])) break; }
+for ($i = 0; $i < 105; $i++) { $x = kasa_hareket_ekle($db, kasa_t_hareket((int)$kc['id'], 'acilis', (string)(10 + $i) . ',00', ['aciklama' => 'Uzun liste ' . $i]), 1); if (empty($x['ok'])) break; }
 $r = get('kasa_fisleri.php', ['kasa' => (string)$kc['id'], 'sayfa' => '9999']); $h = bolge($r['govde']);
-ok('?sayfa=9999 (son sayfadan büyük): "Henüz hareket yok" YOK; son sayfa (2 / 2) 5 satır + önceki bağlantısı', !str_contains($h, 'Henüz hareket yok') && str_contains($h, '<span>2 / 2</span>') && preg_match_all('/<tr[^>]*data-id=/', $h) === 5 && str_contains($h, '5 / 105 hareket') && uyari_yok($r), (string)preg_match_all('/<tr[^>]*data-id=/', $h));
-$r = get('kasa_fisleri.php', ['kasa' => (string)$kc['id'], 'sayfa' => '2']); $h2 = bolge($r['govde']);
-ok('?sayfa=2 (geçerli son sayfa) ile aynı içerik', preg_match_all('/<tr[^>]*data-id=/', $h2) === 5 && str_contains($h2, '<span>2 / 2</span>'));
-$r = get('kasa_fisleri.php', ['kasa' => (string)$kc['id'], 'sayfa' => '0']);
-ok('?sayfa=0 / negatif → 1. sayfa (100 satır)', preg_match_all('/<tr[^>]*data-id=/', bolge($r['govde'])) === 100);
-$r = get('kasa_fisleri.php', ['kasa' => (string)$K['DÖVİZ KASASI'], 'sayfa' => '50']); $h = bolge($r['govde']);
-ok('gerçekten boş olmayan tek sayfalık kasada ?sayfa=50: liste yine görünür (yanlış boş durum yok)', !str_contains($h, 'Henüz hareket yok') && str_contains($h, 'AÇILIŞ BAKİYESİ'));
+ok('105 fiş tek listede; eski ?sayfa=9999 adresi hata vermez', count(satirlar($h)) === 105 && str_contains($h, 'id="kfToplam">105<') && uyari_yok($r), (string)count(satirlar($h)));
 // belirsiz tutar (uç) + CSV formül enjeksiyonu
 $r = post(['islem' => 'hareket_ekle', 'kasa_id' => (string)$M, 'tur' => 'acilis', 'tutar' => '1,500', 'tarih' => date('Y-m-d')]); $j = js($r);
 ok('kasa_kaydet: "1,500" → 422 + alanlar.tutar "Tutar belirsiz: 1.500 için nokta kullanın (1.500), bir buçuk için 1,50 yazın."', $r['kod'] === 422 && ($j['alanlar']['tutar'] ?? '') === 'Tutar belirsiz: 1.500 için nokta kullanın (1.500), bir buçuk için 1,50 yazın.', $r['govde']);

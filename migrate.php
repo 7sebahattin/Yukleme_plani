@@ -44,6 +44,7 @@ require_once __DIR__ . '/config/kullanici_tercih.php';   // Kullanıcı Tercihle
 require_once __DIR__ . '/config/ajanda_core.php';          // Ajanda (ajanda_kayitlar tablosu; yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/fatura_core.php';      // Fatura (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/kasa_core.php';        // Kasa (yalnız CREATE TABLE kartı)
+require_once __DIR__ . '/config/kasa_fis_sema.php';    // Kasa fişi ek alanları (v783: kasa_hareket_ek)
 require_once __DIR__ . '/config/doviz_core.php';       // Döviz & Günlük Kurlar (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/ceksenet_core.php';    // Çek-Senet (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/puantaj_isaret.php';   // Puantaj İşaretleri (v553; yalnız CREATE TABLE kartı)
@@ -166,6 +167,7 @@ $frg_results = []; $frg_ran = false;                            // Frugro Sipari
 $depo_mesaj = []; $depo_ran = false;                             // Depolar (v574: yeni depo kayıt sistemi + geçiş)
 $cari_results = []; $cari_ran = false;                          // Cari İşlemler (3 yeni tablo)
 $cari_ek_results = []; $cari_ek_ran = false;                    // Cari ek şema (v611: tipler, TCKN/doğum tarihi, hızlı bayrağı)
+$kasa_fis_ek_results = []; $kasa_fis_ek_ran = false;            // Kasa fişi ek alanları (v783: kasa_hareket_ek)
 $cari_sebo_ek_results = []; $cari_sebo_ek_ran = false;          // Cari SEBO ek şema (v781: cari_kart_sebo_ek, cari_bahce_sera, 3 SEBO tipi)
 $logo_results = []; $logo_ran = false;                          // v626 Logo Aktarım (4 yeni tablo)
 $sebo_results = []; $sebo_ran = false;                          // SEBO köprüsü Faz 1 (5 yeni tablo) + Faz 2 (2 ayna tablo)
@@ -583,6 +585,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'pdks') {
     foreach ($cari_sebo_ek_results as $sr) {
         if (in_array($sr['durum'], ['olusturuldu', 'eklendi'], true)) {
             audit_log_event('migrate', 'cari', null, null, ['operation' => 'cari_sebo_ek', 'step' => $sr['adim']]);
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'kasa_fis_ek') {
+    csrf_check($_POST['csrf'] ?? null);
+    $kasa_fis_ek_ran     = true;
+    $kasa_fis_ek_results = kf_ek_migrate($pdo);
+    foreach ($kasa_fis_ek_results as $sr) {
+        if ($sr['durum'] === 'olusturuldu') {
+            audit_log_event('migrate', 'kasa', null, null, ['operation' => 'kasa_fis_ek', 'step' => $sr['adim']]);
         }
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'logo_aktarim') {
@@ -2008,6 +2019,33 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
       <input type="hidden" name="ne" value="kasa">
       <button type="submit" class="btn btn-primary">Kasa Tablolarını Oluştur</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+
+  <?php mg_kart_ac('kasa-fis-ek'); ?>
+    <h2 style="margin-top:0;">Kasa Fişi Ek Alanları</h2>
+    <p style="color:#555;font-size:.9em;">
+      Yalnız ekleyici migrasyon: Kasa Fişi penceresindeki Özel Kodu, Hareket Tipi ve Açıklama-2 kutularını saklayan
+      <code>kasa_hareket_ek</code> tablosunu oluşturur, SEBO'dan okunmuş eski fişlerde bu kutuları doldurur.
+      Mevcut kasa hareketlerine ve evrak numaralarına dokunmaz (ALTER ve yabancı anahtar YOK).
+      Çalıştırılmazsa Kasa Fişleri hatasız açılır; Özel Kodu ve Hareket Tipi kutuları kapalı kalır, iptal edilmiş fiş ikinci kez silinemez.
+      <?php if ($kasa_fis_ek_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($kasa_fis_ek_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['adim']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $kasaFisOnkosul = !kasa_hazir($pdo); $kasaFisHazir = !$kasaFisOnkosul && kf_ek_hazir($pdo); ?>
+    <?php if ($kasaFisOnkosul): ?>
+    <p style="font-weight:600;color:#c0392b;">✗ Önce yukarıdaki "Kasa" kartını çalıştırın.</p>
+    <?php else: ?>
+    <p style="font-weight:600;color:<?= $kasaFisHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $kasaFisHazir ? '✓ Kasa fişi ek alanları hazır' : '✗ Kasa fişi ek alanları eksik' ?></p>
+    <?php endif; ?>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="kasa_fis_ek">
+      <button type="submit" class="btn btn-primary"<?= $kasaFisOnkosul ? ' disabled' : '' ?>>Kasa Fişi Ek Alanlarını Kur</button>
     </form>
   <?php mg_kart_kapat(); ?>
 

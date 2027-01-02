@@ -104,7 +104,10 @@ function sebo_kf_cevir(PDO $pdo, array $b, ?array $eski): array
     };
     $kasa = $kasaBul((int)$b['kasa_ref'], trim((string)$b['kasa_adi']));
     $aciklama = trim((string)$b['aciklama']); $evrak = trim((string)$b['aciklama2']);
-    if (mb_strlen($evrak) > 60) { $aciklama = trim("$aciklama $evrak"); $evrak = ''; }   // bizde evrak no 60 karakter
+    if (mb_strlen($evrak) > 60) {   // bizde evrak no 60 karakter; ek tablo kuruluysa metin orada bütün durur
+        if (!kf_ek_hazir($pdo)) $aciklama = trim("$aciklama $evrak");
+        $evrak = '';
+    }
     if ($tip === 'KV') {
         if ($cikan <= 0) throw new InvalidArgumentException('Virman fişinde çıkan tutar yok.');
         $hedef = $kasaBul((int)$b['virman_kasa_ref'], '');
@@ -135,6 +138,8 @@ function sebo_kf_tip(PDO $pdo, int $hareketId, int $secilen): int
 {
     $tipler = sebo_kf_tipler($pdo);
     if (isset($tipler[$secilen])) return $secilen;
+    $ekTip = (int)(kf_ek_oku($pdo, $hareketId)['hareket_tipi_ref'] ?? 0);
+    if (isset($tipler[$ekTip])) return $ekTip;
     $st = $pdo->prepare("SELECT gonderim_yuku FROM sebo_duzeltmeler WHERE modul = 'kasa' AND hedef_ref = ? ORDER BY id DESC LIMIT 1");
     $st->execute([-$hareketId]);
     $onceki = (int)(json_decode((string)$st->fetchColumn(), true)['fis']['hareket_tipi_ref'] ?? 0);
@@ -168,12 +173,13 @@ function sebo_kf_yuk(PDO $pdo, array $f, string $kul, int $tip, array $koru = []
     $sube = (int)$st->fetchColumn();
     if ($sube <= 0) throw new InvalidArgumentException('SEBO şubesi bilinmiyor; SEBO\'da en az bir kasa fişi olmalı.');
     $tutar = number_format((float)$f['tutar'], 4, '.', '');
+    $ek = kf_ek_oku($pdo, (int)$f['id']);   // v783: Açıklama-2 kendi alanında; eski fişte yoksa evrak no gider
     $a = sebo_gonderim_ayar($pdo);
     return ['islem' => 'ekle', 'hedef_ref' => -(int)$f['id'], 'user_name' => $kul, 'user_act' => $a['user_act'], 'belge_kapsam' => $a['belge_kapsam'],
         'fis' => ['tarih' => substr((string)$f['tarih'], 0, 10), 'cari_ref' => $cari, 'kasa_ref' => $kasaRef, 'virman_kasa_ref' => $hedefRef,
-            'hareket_tipi_ref' => $virman ? SEBO_KF_VIRMAN_TIPI : sebo_kf_tip($pdo, (int)$f['id'], $tip), 'sube_ref' => $sube,
+            'hareket_tipi_ref' => $virman ? ((int)($ek['hareket_tipi_ref'] ?? 0) ?: SEBO_KF_VIRMAN_TIPI) : sebo_kf_tip($pdo, (int)$f['id'], $tip), 'sube_ref' => $sube,
             'giren' => $f['yon'] === 'G' ? $tutar : '0.0000', 'cikan' => $f['yon'] === 'C' ? $tutar : '0.0000',
-            'aciklama' => sebo_sg_kes($f['aciklama'] ?? '', 100), 'aciklama2' => sebo_sg_kes($f['evrak_no'] ?? '', 100)],
+            'aciklama' => sebo_sg_kes($f['aciklama'] ?? '', 100), 'aciklama2' => sebo_sg_kes($ek['aciklama2'] ?? $f['evrak_no'] ?? '', 100)],
         'satirlar' => []];
 }
 
