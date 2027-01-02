@@ -20,7 +20,7 @@ catch (e) {
 const ROOT = path.resolve(__dirname, '..');
 const { baslat } = require('./_cari_e2e_sunucu.js');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'cari_hks_'));
-const SHOT = process.env.CARI_SHOT || '';
+const SHOT = process.env.CARI_SHOT || process.env.FATURA_SHOT || '';   // FATURA_SHOT: GitHub işi görüntüleri çıktı olarak saklar
 let fail = 0, n = 0;
 const ok = (ad, k, ip) => { n++; if (!k) fail++; console.log(ad.padEnd(96) + (k ? 'OK' : '*** FAIL' + (ip !== undefined ? '\n    → ' + ip : ''))); };
 const bekle = ms => new Promise(r => setTimeout(r, ms));

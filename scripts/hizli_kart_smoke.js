@@ -24,7 +24,7 @@ catch (e) {
 const ROOT = path.resolve(__dirname, '..');
 const { baslat } = require('./_stok_e2e_sunucu.js');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'hizli_kart_'));
-const SHOT = process.env.HK_SHOT || '';
+const SHOT = process.env.HK_SHOT || process.env.FATURA_SHOT || '';   // FATURA_SHOT: GitHub işi görüntüleri çıktı olarak saklar
 let fail = 0, n = 0;
 const ok = (ad, k, ip) => { n++; if (!k) fail++; console.log(ad.padEnd(104) + (k ? 'OK' : '*** FAIL' + (ip !== undefined ? '\n    → ' + ip : ''))); };
 const bekle = ms => new Promise(r => setTimeout(r, ms));
