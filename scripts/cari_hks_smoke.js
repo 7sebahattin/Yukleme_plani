@@ -142,6 +142,10 @@ const tasma = p => p.evaluate(() => document.documentElement.scrollWidth - docum
       await q.unroute('**/cari_kartlari.php?parca=hks*');
       await q.click('#crSekmeHks');
       ok('sekmeye yeniden basınca tekrar denenir ve 4 gönderim gelir', await q.waitForFunction(() => document.querySelectorAll('#crPanelHks .cari-hks-satir').length === 4, null, { timeout: 8000 }).then(() => true, () => false));
+      const pencereEn = () => q.$eval('.ck-pencere', e => Math.round(e.getBoundingClientRect().width));
+      ok('kart penceresi 840px (ortak .pm-dialog 700px sınırı uygulanmaz)', (await pencereEn()) === 840, await pencereEn());
+      await q.click('.ck-pencere [data-pencere="buyut"]'); await bekle(200);
+      ok('Büyüt → pencere tüm ekranı kaplar; gönderimler yine tek satır', (await pencereEn()) === 1440 && await q.$$eval('.cari-hks-ozet', l => l.length === 4 && l.every(e => e.getBoundingClientRect().height <= 48)), await pencereEn());
       await q.close();
     }
 
