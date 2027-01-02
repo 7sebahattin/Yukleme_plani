@@ -311,6 +311,7 @@ function sebo_sg_esitle_ic(PDO $pdo, string $m, array $b): void
                     };
                     if (empty($s['ok'])) throw new InvalidArgumentException((string)$s['hata']);
                     $damga += ['fis_id' => (int)$s['id'], 'surum' => $surum];
+                    if ($m === 'kasa' && $eski !== null) kf_ek_tasi($pdo, kf_ek_sahibi($eski), (int)$s['id'], [], 0);   // bizde girilen Özel Kodu yeni sürüme geçer; SEBO'dan gelen aşağıda üstüne yazılır
                 }
             }
             sebo_sg_bag_yaz($pdo, $m, (int)$bag['id'], ['durum' => 'esit', 'icerik' => $icerik, 'neden' => ''] + $damga);

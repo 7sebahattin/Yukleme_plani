@@ -136,7 +136,7 @@ function kf_ek_tasi(PDO $pdo, int $eski, int $yeni, array $g, int $uid): void
 
 /**
  * Eşitlenen SEBO satırının ek alanlarını bizdeki fişe yerinde yazar. Özel Kodu'nu köprü henüz SEBO'ya yazmıyor:
- * SEBO'da boşsa bizde girilmiş olan silinmez.
+ * SEBO'da boşsa bizde girilmiş olan silinmez. Fiş yeni sürümle açıldıysa eski alanlar önce kf_ek_tasi ile taşınmıştır.
  */
 function kf_ek_aynadan(PDO $pdo, int $fisId, array $b): void
 {

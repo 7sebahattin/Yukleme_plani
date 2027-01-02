@@ -134,6 +134,29 @@ $m = kasa_hareket_ekle($db, ['kasa_id' => (string)$KY, 'tur' => 'cari_tahsilat',
 $r = $duz((int)$m['id'], ['tutar' => '13,00', 'aciklama2' => 'YENİ AÇIKLAMA']);
 ok('elle girilmiş evrak no düzeltmede silinmez ve değişmez', !empty($r['ok']) && $har((int)$r['id'])['evrak_no'] === 'ESKİ-EVRAK-1' && (string)kf_ek_oku($db, (int)$r['id'])['aciklama2'] === 'YENİ AÇIKLAMA', $goster($r));
 
+// SEBO'da içeriği değişen fiş yeni fis_id ile açılır: bizde girilip SEBO'da olmayan Özel Kodu yeni sürüme geçer, SEBO'dan gelen değer üstündür
+$surumle = static function (array $yama) use (&$SEBO, $tur, $fis, $db): array {   // ref => değişen alanlar; ilk ref'in [eski, yeni] fiş kimliği
+    $ref = (int)array_key_first($yama);
+    $once = $fis($ref);
+    foreach ($yama as $k => $v) $SEBO[$k] = $v + $SEBO[$k];
+    $tur();
+    return [$once, $fis($ref)];
+};
+kf_ek_yaz($db, $fis(6), ['ozel_kodu' => 'BİZİM'], 1);
+[$x1, $x2] = $surumle([6 => ['aciklama' => 'DEĞİŞTİ', 'aciklama2' => 'SEBO YENİ']]);
+$ek2 = kf_ek_oku($db, $x2) ?? [];
+ok('SEBO\'da içerik değişince bizde girilen Özel Kodu yeni sürüme taşınır', $x2 > $x1 && (string)($ek2['ozel_kodu'] ?? '') === 'BİZİM', "$x1 → $x2 " . $goster($ek2));
+ok('taşınırken Açıklama-2 SEBO\'daki yeni değerdir', (string)($ek2['aciklama2'] ?? '') === 'SEBO YENİ', $goster($ek2));
+[$x1, $x2] = $surumle([6 => ['aciklama' => 'BİR DAHA', 'aciklama2' => '', 'ozel_kodu' => 'SEBO1', 'hareket_tipi_ref' => 2]]);
+$ek2 = kf_ek_oku($db, $x2) ?? [];
+ok('SEBO\'da dolu olan değer bizdekinin yerine geçer, boşaltılan Açıklama-2 boşalır', $x2 > $x1 && (string)$ek2['ozel_kodu'] === 'SEBO1' && (string)$ek2['aciklama2'] === '' && (int)$ek2['hareket_tipi_ref'] === 2, "$x1 → $x2 " . $goster($ek2));
+kf_ek_yaz($db, $fis(3), ['ozel_kodu' => 'VKOD'], 1);
+[$x1, $x2] = $surumle([3 => ['aciklama' => 'VİRMAN DEĞİŞTİ'], 4 => ['aciklama' => 'VİRMAN DEĞİŞTİ']]);
+ok('virmanda da Özel Kodu yeni kaynak satıra taşınır', $x2 > $x1 && $har($x2)['yon'] === 'C' && (string)(kf_ek_oku($db, $x2)['ozel_kodu'] ?? '') === 'VKOD', "$x1 → $x2 " . $goster(kf_ek_oku($db, $x2)));
+$once = $resim();
+$tur(); $tur();
+ok('taşımadan sonra iki eşitleme yeni sürüm açmaz', $resim() === $once);
+
 echo "\n=== 7. İki adımlı Sil ===\n";
 $sil = static fn(int $id, bool $iki = false): array => $istek(['islem' => 'hareket_iptal', 'id' => (string)$id, 'neden' => 'SİLİNDİ'] + ($iki ? ['ikinci' => '1'] : []));
 $e = (int)$r['id'];
