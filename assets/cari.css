@@ -819,11 +819,12 @@ body.print-cari { color: #000; }
 .cari-hks-yok, .cari-hks-bos, .cari-hks-bekle { margin: 10px 0 0; }
 /* Tek satır düzeni panelin KENDİ genişliğine göre (≥1024'te detay sütunu dar olabilir → kapsayıcı sorgusu) */
 .cari-hks { container-type: inline-size; }
-@container (min-width: 820px) {
+/* 63rem = 756px (≥900px ekranda kök 12px): Cari Kartları penceresi 840px → panel ~785-800px; 820 altı sıkı sütunlar. Tablet/telefonda (kök 15px) dar düzen kalır. */
+@container (min-width: 63rem) or (min-width: 820px) {
     .cari-hks-bas, .cari-hks-ozet {
-        grid-template-columns: 100px 118px minmax(0, 1.2fr) minmax(0, 1fr) 76px minmax(0, .8fr) 58px 58px 66px 44px;
+        grid-template-columns: 92px 90px minmax(0, 1.3fr) minmax(0, 1fr) 70px minmax(0, .85fr) 42px 46px 54px 42px;
         grid-template-areas: "tarih tur firma urun plaka parti fiyat kg rusum kunye";
-        column-gap: 8px;
+        column-gap: 6px;
     }
     .cari-hks-bas { display: grid; padding: 6px 12px 6px 28px; background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
     .cari-hks-bas span:nth-child(n+7) { text-align: right; }
@@ -836,6 +837,9 @@ body.print-cari { color: #000; }
     .cari-hks-ozet .cari-hks-h > small { display: none; }   /* birim başlıkta (Kg · Fiyat ₺/kg · Rüsum ₺) */
     .cari-hks-tur, .cari-hks-durum { padding: 1px 6px; font-size: .68rem; }
     .cari-hks-bilgi { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+}
+@container (min-width: 820px) {
+    .cari-hks-bas, .cari-hks-ozet { grid-template-columns: 100px 118px minmax(0, 1.2fr) minmax(0, 1fr) 76px minmax(0, .8fr) 58px 58px 66px 44px; column-gap: 8px; }
 }
 /* Masaüstü tek ekran: panel yüksekliği sabit → liste KENDİ içinde kayar (başlık satırı yapışkan); kartlar/süzgeç sabit */
 @media (min-width: 1024px) {

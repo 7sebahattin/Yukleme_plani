@@ -48,7 +48,7 @@ const tasma = p => p.evaluate(() => document.documentElement.scrollWidth - docum
     let p = await sayfa(browser, srv, { width: 1440, height: 900 });
     await p.goto(srv.url + '/cari_kartlari.php?id=1', { waitUntil: 'load' });
     ok('sekme şeridinde H.K.S. Bildirim var (8 SEBO sekmesi içinde)', (await p.$$eval('.ck-sekme-btn', l => l.map(e => e.textContent.trim()))).includes('H.K.S. Bildirim'));
-    ok('ilk açılışta HKS verisi İSTENMEZ (yer tutucu, panel gizli)', hksIstek() === 0 && await p.$eval('#crPanelHks', e => e.hidden && e.hasAttribute('data-cr-hks-yukle')));
+    ok('ilk açılışta HKS verisi İSTENMEZ (yer tutucu, panel gizli)', hksIstek() === 0 && await p.$eval('#crPanelHks', e => e.getClientRects().length === 0 && e.hasAttribute('data-cr-hks-yukle') && !e.querySelector('.cari-hks-satir')));
     await p.click('#crSekmeHks');
     await p.waitForSelector('#crPanelHks .cari-hks-satir', { timeout: 8000 });
     ok('sekme seçilince ?parca=hks BİR KEZ istenir, panel görünür', hksIstek() === 1 && await p.$eval('#crPanelHks', e => !e.hidden && !e.hasAttribute('data-cr-hks-yukle')));
@@ -58,6 +58,8 @@ const tasma = p => p.evaluate(() => document.documentElement.scrollWidth - docum
     const ozetH = await p.$$eval('.cari-hks-ozet', l => l.map(e => Math.round(e.getBoundingClientRect().height)));
     ok('geniş panelde her gönderim TEK satır (özet ≤ 48px)', ozetH.every(h => h <= 48), ozetH.join(','));
     ok('başlık satırı görünür (Tarih · Tür · HKS firması …)', await p.$eval('.cari-hks-bas', e => getComputedStyle(e).display === 'grid'));
+    const kesik = await p.$$eval('.cari-hks-ozet', l => l.flatMap(o => ['tarih', 'tur', 'plaka', 'fiyat', 'kg', 'rusum', 'kunye'].map(k => o.querySelector('.cari-hks-h--' + k)).filter(x => x.scrollWidth > x.clientWidth + 1).map(x => x.className.split('--')[1] + '=' + x.textContent.trim() + ' ' + x.scrollWidth + '>' + x.clientWidth)));
+    ok('tek satırda tarih · tür · plaka · fiyat · kg · rüsum · künye KESİLMEDEN görünür; HKS firması satırda', kesik.length === 0 && await p.$eval('.cari-hks-h--firma', e => e.getBoundingClientRect().width >= 60), kesik.join(' | '));
     ok('satırlar kapalı başlar', await p.$$eval('.cari-hks-satir', l => l.every(e => !e.open)));
     await p.click('.cari-hks-satir[data-id="g_b1"] > summary');
     await bekle(150);
@@ -117,15 +119,31 @@ const tasma = p => p.evaluate(() => document.documentElement.scrollWidth - docum
     // Sayfa yeniden yüklenince (sekme=hks) panel sunucuda dolu gelir
     await p.reload({ waitUntil: 'load' });
     ok('?sekme=hks ile açılış: HKS seçili ve dolu (istemci isteği yok)', await p.$eval('#crSekmeHks', e => e.getAttribute('aria-selected') === 'true') && (await p.$$eval('.cari-hks-satir', l => l.length)) === 4 && hksIstek() === 1);
-    // Klavye: Genel Bilgiler'den sağ ok → HKS (veya Müşteri→HKS)
-    await p.click('.ck-sekme-btn[data-ck-tab="genel"]'); await p.focus('.ck-sekme-btn[data-ck-tab="genel"]'); await p.keyboard.press('ArrowRight');
-    const secTab = await p.$eval('.ck-sekme-btn[aria-selected="true"]', e => e.getAttribute('data-ck-tab'));
-    if (secTab === 'musteri') await p.keyboard.press('ArrowRight');
+    // Klavye: Genel Bilgiler'den sağ ok → GÖRÜNEN sekmeler sırayla (SEBO ek tabloları yokken gizli Müşteri/Üretici atlanır)
+    await p.click('.ck-sekme-btn[data-ck-tab="genel"]'); await p.focus('.ck-sekme-btn[data-ck-tab="genel"]');
+    const gorunurSekme = await p.$$eval('.ck-sekme-btn', l => l.filter(e => !e.disabled && e.getClientRects().length).map(e => e.getAttribute('data-ck-tab')));
+    const gezilen = [];
+    for (let i = 0; i < gorunurSekme.indexOf('hks'); i++) { await p.keyboard.press('ArrowRight'); gezilen.push(await p.$eval('.ck-sekme-btn[aria-selected="true"]', e => (document.activeElement === e ? '' : 'odaksız:') + e.getAttribute('data-ck-tab'))); }
+    ok('klavye (→) yalnız görünen sekmelerde gezer, odak seçili sekmede', gezilen.length > 0 && gezilen.join(',') === gorunurSekme.slice(1, gorunurSekme.indexOf('hks') + 1).join(','), gezilen.join(',') + ' ≠ ' + gorunurSekme.join(','));
     ok('klavye (→) ile HKS sekmesine geçilir', await p.$eval('#crSekmeHks', e => e.getAttribute('aria-selected') === 'true' && document.activeElement === e));
     // Kimliksiz kart: bilgilendirme
     await p.goto(srv.url + '/cari_kartlari.php?id=2&sekme=hks', { waitUntil: 'load' });
     ok('VKN/TCKN yok → "kimlik bilgisi yok" kartı', /VKN \/ TCKN bilgisi yok/.test(await p.$eval('#crPanelHks', e => e.textContent)));
     await p.close();
+
+    // ── 1b) Yükleme hatası: "yükleniyor" yazısı kalmaz, hata söylenir; sekmeye yeniden basınca tekrar denenir ──
+    {
+      const q = await sayfa(browser, srv, { width: 1440, height: 900 });
+      await q.goto(srv.url + '/cari_kartlari.php?id=1', { waitUntil: 'load' });
+      await q.route('**/cari_kartlari.php?parca=hks*', r => r.fulfill({ status: 404, contentType: 'text/html', body: '<h1>yok</h1>' }));
+      await q.click('#crSekmeHks');
+      const hataGoruldu = await q.waitForFunction(() => { const e = document.querySelector('#crPanelHks .cari-hks-bekle'); return !!e && e.getClientRects().length > 0 && /yüklenemedi/.test(e.textContent); }, null, { timeout: 5000 }).then(() => true, () => false);
+      ok('HKS yüklenemezse "yüklenemedi" mesajı görünür (hata gövdesi panele basılmaz)', hataGoruldu && !/<h1>yok/.test(await q.$eval('#ckPanelHks', e => e.innerHTML)));
+      await q.unroute('**/cari_kartlari.php?parca=hks*');
+      await q.click('#crSekmeHks');
+      ok('sekmeye yeniden basınca tekrar denenir ve 4 gönderim gelir', await q.waitForFunction(() => document.querySelectorAll('#crPanelHks .cari-hks-satir').length === 4, null, { timeout: 8000 }).then(() => true, () => false));
+      await q.close();
+    }
 
     // ── 2) Diğer genişlikler + koyu tema ──
     for (const [w, h, tema] of [[1024, 800], [768, 1000], [390, 844], [390, 844, 'dark'], [1440, 900, 'dark']]) {
@@ -155,7 +173,7 @@ const tasma = p => p.evaluate(() => document.documentElement.scrollWidth - docum
       await bekle(150);
       const k = await q.$eval('#crPanelHks .cari-hks-liste', e => ({ sh: e.scrollHeight, ch: e.clientHeight, oy: getComputedStyle(e).overflowY }));
       ok(`${w}×${h}: tüm satırlar açıkken liste kendi içinde kayar (overflow-y auto, içerik > görünen)`, k.oy === 'auto' && k.sh > k.ch + 20, JSON.stringify(k));
-      const sinir = await q.$eval('#crPanelHks .cari-hks-liste', e => { const dk = e.closest('.ck-pencere .pm-body'); if (dk) dk.scrollTop = dk.scrollHeight; const r = e.getBoundingClientRect(); return r.bottom <= innerHeight + 1; });
+      const sinir = await q.$eval('#crPanelHks .cari-hks-liste', e => { const dk = e.closest('.ck-detay-ic'); if (dk) dk.scrollTop = dk.scrollHeight; const r = e.getBoundingClientRect(); return r.bottom <= innerHeight + 1; });
       ok(`${w}×${h}: liste pencere ve ekran içinde biter`, sinir);
       await q.$eval('.cari-hks-satir[data-id="g_eski"] .cari-hks-kunyeler', e => e.scrollIntoView({ block: 'end' }));
       await bekle(100);

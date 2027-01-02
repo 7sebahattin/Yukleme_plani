@@ -52,6 +52,8 @@ async function sayfa(browser, srv, vp, o) {
   return p;
 }
 const git = (p, yol) => p.goto(p.url0 + '/' + yol, { waitUntil: 'load' });
+// Süzgeç değişince form gönderilir: yeni sayfa GERÇEKTEN yüklenene dek bekle (waitForLoadState eski sayfa için hemen döner → yarış)
+const gezin = (p, eylem) => Promise.all([p.waitForNavigation({ waitUntil: 'load' }), eylem()]);
 const tasma = p => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 const goster = (p, s) => p.$eval(s, e => !!(e.getClientRects().length) && getComputedStyle(e).visibility !== 'hidden').catch(() => false);
 const metin = (p, s) => p.$eval(s, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
@@ -96,13 +98,13 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     await shot(p, 'kartlar_1440');
 
     // — Pasif kayıtları göster + Tip süzgeci + Bul penceresi —
-    await p.click('#ckPasifChk'); await p.waitForLoadState('load');
+    await gezin(p, () => p.click('#ckPasifChk'));
     ok('Pasif Kayıtları Göster → 13 satır (ESKİ MÜŞTERİ ÖRNEK LTD. pasif sınıfla)', (await say(p, '#ckListeGovde tr[data-id]')) === 13 && !!(await p.$('#ckListeGovde tr.ck-satir--pasif[data-aktif="0"]')));
-    await p.click('#ckPasifChk'); await p.waitForLoadState('load');
-    await p.selectOption('#ckTipSec', 'musteri'); await p.waitForLoadState('load');
+    await gezin(p, () => p.click('#ckPasifChk'));
+    await gezin(p, () => p.selectOption('#ckTipSec', 'musteri'));
     const musteriSay = await say(p, '#ckListeGovde tr[data-id]');
     ok('tip süzgeci: yalnız müşteri kartları', musteriSay > 0 && musteriSay < 12, musteriSay);
-    await p.selectOption('#ckTipSec', ''); await p.waitForLoadState('load');
+    await gezin(p, () => p.selectOption('#ckTipSec', ''));
 
     await p.click('#ckBtnBul');
     await kisaBekle(p, () => document.getElementById('ckBulDialog').open);
@@ -504,8 +506,8 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     const S9 = await ortam('ek'); sunucular.push(S9);
     const e = await sayfa(browser, S9, { width: 1440, height: 900 });
     await git(e, 'cari_kartlari.php');
-    const eksikSatir = await e.$$eval('#ckListeGovde tr.ck-satir--eksik', l => l.map(x => x.getAttribute('title') || ''));
-    ok('liste: 2 eksik/hızlı kart sarı vurgulu + eksik listesi tooltip', eksikSatir.length === 2 && eksikSatir.some(m => /TCKN, Telefon, Doğum tarihi/.test(m)) && eksikSatir.some(m => /Vergi no \(VKN\)/.test(m)), JSON.stringify(eksikSatir));
+    const eksikSatir = await e.$$eval('#ckListeGovde tr.ck-satir--eksik', l => l.map(x => { const nk = x.querySelector('.ck-eksik-nokta'); return nk && nk.getClientRects().length ? nk.getAttribute('title') || '' : ''; }));
+    ok('liste: 2 eksik/hızlı kartta görünür turuncu nokta + eksik listesi tooltip', eksikSatir.length === 2 && eksikSatir.some(m => /TCKN, Telefon, Doğum tarihi/.test(m)) && eksikSatir.some(m => /Vergi no \(VKN\)/.test(m)), JSON.stringify(eksikSatir));
     await e.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
     ok('koyu tema: taşma yok', (await tasma(e)) <= 0);
     await e.evaluate(() => document.documentElement.removeAttribute('data-theme'));

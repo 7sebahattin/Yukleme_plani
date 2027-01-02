@@ -553,6 +553,7 @@ html[data-theme="dark"] .ck-ihr-uyari { color: #fca5a5; border-color: #ef4444; }
 .ck-salt-kutu { padding: 4px 7px; border: 1px solid var(--ck-cizgi); border-radius: 2px; background: var(--ck-kutu-kapali); font-size: .79rem; }
 .ck-islem-cubuk { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .ck-ekstre-kutu .cari-ekstre-filtre { margin-top: 6px; }
+#ckPanelHks .cari-hks { padding: 0; }   /* iç boşluğu .ck-tab-panel verir; gönderim satırı tek satıra sığsın (cari.css @container 760px) */
 #ckPanelHks .cari-hks-liste { max-height: min(44vh, 320px); overflow-y: auto; }
 .ck-bos-not { margin: 12px 0; text-align: center; color: var(--ck-muted); font-size: .8rem; }
 
@@ -629,7 +630,7 @@ html[data-theme="dark"] .ck-baglam button.ck-tehlike { color: #ff8a82; }
   .ck-f-alan { flex: 1 1 100%; }
   .ck-f-alan select { flex: 1; font-size: 16px; min-height: 40px; }
   .ck-tb-grup { margin-left: 0; width: 100%; }
-  .ck-tb, .ck-page .ck-tb-grup .btn.hk-dugme { height: 38px; min-height: 38px; padding: 0 9px; font-size: .8rem; flex: 1 1 auto; justify-content: center; }
+  .ck-tb, .ck-page .ck-tb-grup .btn.hk-dugme { height: 44px; min-height: 44px; padding: 0 9px; font-size: .8rem; flex: 1 1 auto; justify-content: center; }
   .ck-page .ck-tb-grup .btn.hk-dugme .hk-dugme-metin { display: inline !important; }
   .ck-ipucu-kisa { display: none; }
   .ck-ortu { padding: 0; align-items: stretch; }

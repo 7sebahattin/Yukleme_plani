@@ -473,9 +473,14 @@
                 var hksP = document.getElementById('ckPanelHks');
                 if (hksP) {
                     fetch('cari_kartlari.php?parca=hks&id=' + cardId, { headers: { 'X-Requested-With': 'fetch' } })
-                        .then(function (r) { return r.text(); })
+                        .then(function (r) { if (!r.ok) throw new Error('http' + r.status); return r.text(); })
                         .then(function (h) { hksP.innerHTML = h; })
-                        .catch(function () { hksYuklendi = false; });
+                        .catch(function () {
+                            // Yer tutucu (data-cr-hks-yukle) durur: sekmeye yeniden basınca tekrar denenir
+                            hksYuklendi = false;
+                            var nt = crHks.querySelector('.cari-hks-bekle');
+                            if (nt) { nt.textContent = 'HKS bildirimleri yüklenemedi. Yeniden denemek için sekmeye tekrar basın.'; nt.setAttribute('role', 'alert'); }
+                        });
                 }
             }
         }
@@ -484,7 +489,7 @@
             b.addEventListener('click', function () { sekmeAc(b.getAttribute('data-ck-tab')); });
             b.addEventListener('keydown', function (e) {
                 if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-                var aciklar = sekmeDugmeler.filter(function (x) { return !x.disabled; });
+                var aciklar = sekmeDugmeler.filter(function (x) { return !x.disabled && !x.hidden; });   // gizli sekme odak alamaz → klavye takılırdı
                 var i = aciklar.indexOf(b);
                 if (i < 0) return;
                 e.preventDefault();
