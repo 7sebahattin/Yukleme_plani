@@ -822,7 +822,7 @@ body.print-cari { color: #000; }
 /* 63rem = 756px (≥900px ekranda kök 12px): Cari Kartları penceresi 840px → panel ~785-800px; 820 altı sıkı sütunlar. Tablet/telefonda (kök 15px) dar düzen kalır. */
 @container (min-width: 63rem) or (min-width: 820px) {
     .cari-hks-bas, .cari-hks-ozet {
-        grid-template-columns: 92px 90px minmax(0, 1.3fr) minmax(0, 1fr) 70px minmax(0, .85fr) 42px 46px 54px 42px;
+        grid-template-columns: 92px 106px minmax(0, 1.3fr) minmax(0, 1fr) 70px minmax(0, .85fr) 42px 46px 54px 42px;
         grid-template-areas: "tarih tur firma urun plaka parti fiyat kg rusum kunye";
         column-gap: 6px;
     }
