@@ -236,6 +236,7 @@ html[data-theme="dark"] .kf-table tbody tr.kf-row-selected td.kf-cell-selected {
 .kf-pencere {
   position: relative;
   width: min(700px, calc(100vw - 24px));
+  max-width: none;   /* style.css .pm-dialog ≥640px'te 700px ile keser: Ekstre 1120 olmaz, Büyüt de tam ekran yapmazdı */
   max-height: calc(100dvh - 24px);
   display: flex;
   flex-direction: column;
