@@ -316,6 +316,7 @@ foreach (['baslik' => 'SELECT ' . SEBO_FATURA_BASLIK_KOLON . ' FROM IHRACATFATUR
 ok('ajan sürümü 1.35.0 (fatura aynası + alış faturası)', SEBO_AJAN_SURUM === '1.35.0');
 
 echo "\n=== 7. İptal: aynada satırlar kalır (v779, Geri al bunlardan kurar) ===\n";
+$listeOnce = sebo_fatura_liste($db, ['bas' => '2020-01-01', 'bit' => '2030-01-01', 'ara' => '', 'belge' => '', 'fatura' => '', 'cari' => '', 'takip' => '', 'silinen' => false, 'sayfa' => 1, 'doviz' => '', 'maliyetsiz' => false]);
 $once = $tek('SELECT COUNT(*) FROM sebo_ihracat_fatura_detaylari WHERE belge_ref = 605') . '/' . $tek('SELECT COUNT(*) FROM sebo_ihracat_fatura_maliyetleri WHERE belge_ref = 605');
 $fk->bas[605] = ['USER_ACT' => 'İptal     '] + $fk->bas[605];
 $fk->det = array_values(array_filter($fk->det, static fn(array $d): bool => $d['BAG'] !== 605));
@@ -325,5 +326,27 @@ $sahteSaat += 60;
 $ajan->tur();
 $y = sebo_fatura_detay($db, 605);
 ok('SEBO iptalde satırları siler; aynada fatura iptal, satır ve maliyeti durur, denetim yok', (int)$y['baslik']['iptal'] === 1 && $once !== '0/0' && count($y['satirlar']) . '/' . count($y['maliyet']) === $once && $y['denetim'] === [], $once . ' ' . count($y['satirlar']) . '/' . count($y['maliyet']) . ' ' . $y['baslik']['iptal']);
+
+// Test 3: İptal faturanın saklanan satır/maliyeti toplamlara, önerilere ve yükleme serbestliğine katılmaz
+$listeSonra = sebo_fatura_liste($db, ['bas' => '2020-01-01', 'bit' => '2030-01-01', 'ara' => '', 'belge' => '', 'fatura' => '', 'cari' => '', 'takip' => '', 'silinen' => false, 'sayfa' => 1, 'doviz' => '', 'maliyetsiz' => false]);
+ok('iptal faturanın saklanan satırları liste toplamına katılmaz (etkin fatura sayısında ve maliyette yok)', (int)$listeSonra['toplam']['fatura'] === (int)$listeOnce['toplam']['fatura'] - 1 && (float)$listeSonra['toplam']['maliyet'] < (float)$listeOnce['toplam']['maliyet'], json_encode([$listeOnce['toplam'], $listeSonra['toplam']]));
+require_once $ROOT . '/config/sebo_fatura_hazirla_core.php';
+$db->exec("UPDATE sebo_ihracat_fatura_detaylari SET fiyat = 999.99 WHERE belge_ref = 605");
+$db->exec("UPDATE sebo_ihracat_fatura_maliyetleri SET fiyat = 888.88 WHERE belge_ref = 605");
+$satisOneri = sfh_son_satis_fiyatlari($db, (int)$y['baslik']['cari_ref'], (int)$y['baslik']['dov_ref'], array_column($y['satirlar'], 'stok_ref'));
+$malOneri = sfh_son_maliyet_fiyatlari($db, array_column($y['maliyet'], 'stok_ref'));
+ok('iptal faturanın saklanan satır/maliyeti son satış ve maliyet önerilerine katılmaz', !in_array(999.99, $satisOneri, true) && !array_filter($malOneri, static fn(array $v): bool => (float)$v['fiyat'] === 888.88), json_encode([$satisOneri, $malOneri]));
+$ykRef605 = (int)($y['satirlar'][0]['yukleme_ref'] ?? 0);
+ok('sfh_yukleme_faturasi iptal faturanın yüklemesini serbest sayar', $ykRef605 > 0 && sfh_yukleme_faturasi($db, ['sebo_ref' => $ykRef605, 'ftr_ref' => 605]) === null);
+
+// Test 7: İptal OLMAYAN faturada SEBO'da silinen satır bizde de silinmeye devam eder
+$etkinRef = (int)$tek('SELECT sebo_ref FROM sebo_ihracat_faturalari WHERE silindi = 0 AND iptal = 0 LIMIT 1');
+$etkinOnce = (int)$tek('SELECT COUNT(*) FROM sebo_ihracat_fatura_detaylari WHERE belge_ref = ?', [$etkinRef]);
+$fk->det = array_values(array_filter($fk->det, static fn(array $d): bool => (int)$d['BAG'] !== $etkinRef));
+$fk->gunce[] = ['REF' => 391, 'BELGE_REF' => $etkinRef, 'USER_ACT' => 'Degişti   '];
+$sahteSaat += 60;
+$ajan->tur();
+$etkinSonra = (int)$tek('SELECT COUNT(*) FROM sebo_ihracat_fatura_detaylari WHERE belge_ref = ?', [$etkinRef]);
+ok('iptal olmayan faturada SEBO\'da silinen satır bizde de silinir', $etkinRef > 0 && $etkinOnce > 0 && $etkinSonra === 0, "ref=$etkinRef once=$etkinOnce sonra=$etkinSonra");
 
 siparis_test_bitir();

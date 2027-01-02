@@ -1,20 +1,25 @@
 <?php
 // =========================================================
-// cari_kartlari.php — Cari Kayıt Kartları: master-detail (sol liste + sağ detay/ekstre). YALNIZ GET; yazmalar cari_kaydet.php'de.
-//   ?id=N            seçili kart (mobilde liste yerine detay)      ?sekme=ekstre|bilgiler|hks (hks: cari_hks_can)
-//   ?bas= &bit= &pb= &tur= &iptal=1   ekstre süzgeci               ?yeni=1  kart modalı açık gelir
-//   ?q= &tip= &grup=<slug> &bakiye=borclu|alacakli|sifir &durum=aktif|pasif   (JS'siz süzme; JS açıkken istemci süzer)
-//   ?parca=detay|ekstre|kart|hks  kısmi yanıt (header/footer YOK): detay = #crDetay + yenilenen menüler · ekstre = #crPanelEkstre · kart = JSON · hks = #crPanelHks (v629, salt okunur)
-// Kapı: muhasebe_sayfa_can (Roller; varsayılan kapalı, yönetici her zaman) → cari_kapi('read'); tablo yoksa şema uyarı kartı. Çekirdek config/cari_core.php, işaretleme config/cari_ui.php.
+// cari_kartlari.php — Cari Kayıt Kartları: SEBO ikizi (Palet Fişleri liste düzeni + SEBO 8 sekmeli kart penceresi).
+// YALNIZ GET; tüm yazmalar cari_kaydet.php'de.
+//   ?tip=<kod> &pasif=1            üst çubuk süzgeci (tip değişince liste yenilenir)
+//   ?id=N [&sekme=genel|musteri|hks|uretici|uyari|ozel|ihracat|ek]   kart penceresi açık gelir
+//   ?yeni=1  yeni kart penceresi   ?kopya=N  çoğaltma penceresi
+//   ?parca=detay|ekstre|kart|hks   kısmi yanıt (header/footer YOK)
+//   ?cikti=yazdir|xlsx             liste yazdırma / Excel çıktısı (reports.export + export_audit)
+// Kapı: muhasebe_sayfa_can('cari_kartlari') → cari_kapi('read'); tablo yoksa şema uyarı kartı.
 // =========================================================
 declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/cari_core.php';
 require_once __DIR__ . '/config/cari_ui.php';
-require_once __DIR__ . '/config/sebo_kart_yaz.php';   // v710: ayrıntıdaki SEBO durum satırı
-require_once __DIR__ . '/config/cari_hks.php';        // v629: "HKS Bildirim" sekmesi (salt okunur; kapı cari_hks_can)
-require_once __DIR__ . '/config/hizli_kart.php';      // v611 Faz 2: ortak Hızlı Ekle (yalnız cari türü; stok çekirdeği yüklenmez)
+require_once __DIR__ . '/config/cari_kart_liste.php';
+require_once __DIR__ . '/config/cari_kart_pencere.php';
+require_once __DIR__ . '/config/kullanici_tercih.php';
+require_once __DIR__ . '/config/sebo_kart_yaz.php';   // ayrıntıdaki SEBO durum satırı
+require_once __DIR__ . '/config/cari_hks.php';        // "H.K.S. Bildirim" sekmesi (salt okunur; kapı cari_hks_can)
+require_once __DIR__ . '/config/hizli_kart.php';      // ortak Hızlı Ekle (yalnız cari türü)
 require_once __DIR__ . '/config/hizli_kart_ui.php';
 $auth_user = require_login();
 if (!muhasebe_sayfa_can('cari_kartlari')) { forbidden(); }
@@ -23,107 +28,110 @@ cari_no_store();
 $pdo = db();
 cari_sayfa_kapisi($pdo);
 
-$parca = (string)($_GET['parca'] ?? '');
-$selId = max(0, (int)($_GET['id'] ?? 0));
-$kart  = $selId > 0 ? cari_kart_oku($pdo, $selId) : null;
-$sekme = (string)($_GET['sekme'] ?? '');
-$sekme = in_array($sekme, ['bilgiler', 'hks'], true) ? $sekme : 'ekstre';   // 'hks' yetkisizse cari_detay_html ekstreye düşürür
+$parca   = (string)($_GET['parca'] ?? '');
+$cikti   = (string)($_GET['cikti'] ?? '');
+$selId   = max(0, (int)($_GET['id'] ?? 0));
+$kopyaId = max(0, (int)($_GET['kopya'] ?? 0));
+$yeniAc  = (string)($_GET['yeni'] ?? '') === '1';
+$sekme   = (string)($_GET['sekme'] ?? 'genel');
+$gecerliSekmeler = ['genel', 'musteri', 'hks', 'uretici', 'uyari', 'ozel', 'ihracat', 'ek', 'ekstre', 'bilgiler'];
+if (!in_array($sekme, $gecerliSekmeler, true)) $sekme = 'genel';
 
-// ── Kısmi yanıtlar (JS master-detail) ──
+$kart  = $selId > 0 ? cari_kart_oku($pdo, $selId) : null;
+$kopya = ($kart === null && $kopyaId > 0) ? cari_kart_oku($pdo, $kopyaId) : null;
+
+// ── Liste süzgeci ──
+$tipHam = (string)($_GET['tip'] ?? '');
+$F = [
+    'tip'    => isset(cari_tipler($pdo, true)[$tipHam]) ? $tipHam : '',
+    'pasif'  => (string)($_GET['pasif'] ?? '') === '1' || (string)($_GET['durum'] ?? '') === 'pasif',
+    'q'      => mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100),
+    'grup'   => mb_substr(trim((string)($_GET['grup'] ?? '')), 0, 100),
+    'bakiye' => in_array((string)($_GET['bakiye'] ?? ''), ['borclu', 'alacakli', 'sifir'], true) ? (string)$_GET['bakiye'] : '',
+];
+
+// ── Yazdır / Excel çıktısı ──
+if ($cikti === 'yazdir' || $cikti === 'xlsx') {
+    ckl_cikti($pdo, $cikti, $F);
+}
+
+// ── Kısmi yanıtlar (pencere içeriği, ekstre, kart JSON, HKS) ──
 if ($parca !== '') {
+    if ($parca === 'detay' && ($yeniAc || $kopya !== null)) {
+        echo ckp_pencere_html($pdo, null, $kopya, $sekme, $_GET);
+        exit;
+    }
     if ($kart === null) {
         http_response_code(404);
-        if ($parca === 'kart') { header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => false, 'hata' => 'Cari kart bulunamadı.'], JSON_UNESCAPED_UNICODE); exit; }
+        if ($parca === 'kart') {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['ok' => false, 'hata' => 'Cari kart bulunamadı.'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
         echo '<div class="flash flash-error" role="alert">Cari kart bulunamadı.</div>';
         exit;
     }
     if ($parca === 'kart') {
         header('Content-Type: application/json; charset=utf-8');
-        echo json_encode(['ok' => true, 'kart' => cari_kart_json($kart)], JSON_UNESCAPED_UNICODE);
+        $j = cari_kart_json($kart);
+        if (cari_sebo_ek_hazir($pdo)) $j['sebo_ek'] = cari_sebo_ek_oku($pdo, (int)$kart['id']);
+        echo json_encode(['ok' => true, 'kart' => $j], JSON_UNESCAPED_UNICODE);
         exit;
     }
     if ($parca === 'hks') {
-        if (!cari_hks_can()) { http_response_code(403); echo '<div class="flash flash-error" role="alert">HKS Bildirim sekmesi için yetkiniz yok.</div>'; exit; }
+        if (!cari_hks_can()) {
+            http_response_code(403);
+            echo '<div class="flash flash-error" role="alert">HKS Bildirim sekmesi için yetkiniz yok.</div>';
+            exit;
+        }
         echo cari_hks_panel_html($pdo, $kart);
         exit;
     }
-    $E = cari_ekstre_durum($pdo, $kart, $_GET);
-    if ($parca === 'ekstre') { echo cari_ekstre_panel_html($pdo, $kart, $E); exit; }
+    if ($parca === 'ekstre') {
+        $E = cari_ekstre_durum($pdo, $kart, $_GET);
+        echo cari_ekstre_panel_html($pdo, $kart, $E);
+        exit;
+    }
     if ($parca === 'detay') {
-        echo cari_detay_html($pdo, $kart, $E, $sekme);
-        echo cari_detay_menuleri($kart, cari_kart_hareket_say($pdo, (int)$kart['id']) > 0);
+        echo ckp_pencere_html($pdo, $kart, null, $sekme, $_GET);
         exit;
     }
     http_response_code(400);
     exit;
 }
 
-// ── Liste süzgeci ──
-$tip = (string)($_GET['tip'] ?? '');
-$F = [
-    'q' => mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100),
-    'tip' => isset(cari_tipler($pdo, true)[$tip]) ? $tip : '',
-    'grup' => mb_substr(trim((string)($_GET['grup'] ?? '')), 0, 100),
-    'bakiye' => in_array((string)($_GET['bakiye'] ?? ''), ['borclu', 'alacakli', 'sifir'], true) ? (string)$_GET['bakiye'] : '',
-    'durum' => in_array((string)($_GET['durum'] ?? ''), ['aktif', 'pasif'], true) ? (string)$_GET['durum'] : '',
-    'kesildi' => false,
-];
-$filtreli = $F['q'] !== '' || $F['tip'] !== '' || $F['grup'] !== '' || $F['bakiye'] !== '' || $F['durum'] !== '';
-$tum = cari_kart_listesi($pdo);
-$kartlar = $tum['satirlar'];
-if ($filtreli) {
-    $sorgu = ['q' => $F['q'], 'tip' => $F['tip'], 'bakiye' => $F['bakiye']];
-    if ($F['durum'] !== '') $sorgu['aktif'] = $F['durum'] === 'aktif' ? 1 : 0;
-    $L = cari_kart_listesi($pdo, $sorgu);
-    $kartlar = $L['satirlar'];
-    if ($F['grup'] !== '') $kartlar = array_values(array_filter($kartlar, static fn(array $k): bool => cari_slug((string)($k['grup_adi'] ?? '')) === $F['grup']));
-    $F['kesildi'] = $L['kesildi'];
-} else {
-    $F['kesildi'] = $tum['kesildi'];
-}
-$genel   = cari_genel_ozet($pdo);
-$gruplar = cari_tanim_listesi($pdo, 'grup', true);
-$odeme   = array_map(static fn(array $t): string => (string)$t['ad'], cari_tanim_listesi($pdo, 'odeme_sekli', true));
+// ── Liste ve başlangıç verileri ──
+$L = ckl_satirlar($pdo, $F);
+$tumAktif = cari_kart_listesi($pdo, ['aktif' => 1])['satirlar'];
+$odeme = array_map(static fn(array $t): string => (string)$t['ad'], cari_tanim_listesi($pdo, 'odeme_sekli', true));
+$uid = (int)($auth_user['id'] ?? 0);
+$tercih = kt_oku($pdo, $uid, 'cari_kartlari.tablo') ?? [];
 
-// ── Seçili kart ──
-$detay = ''; $menuler = '';
-$kilitli = null;
-if ($kart !== null) {
-    $E = cari_ekstre_durum($pdo, $kart, $_GET);
-    $detay = cari_detay_html($pdo, $kart, $E, $sekme);
-    $menuler = cari_detay_menuleri($kart, cari_kart_hareket_say($pdo, (int)$kart['id']) > 0);
-    if ((int)$kart['aktif'] === 1) {
-        $pb = (string)$kart['para_birimi'];
-        $b = (int)(cari_bakiye($pdo, (int)$kart['id'])[$pb]['bakiye'] ?? 0);
-        $kilitli = $kart + ['bakiye_metin' => cari_tutar_bicim(abs($b), $pb) . ' ' . cari_bakiye_etiketi($b)['metin']];
-    }
-} else {
-    $detay = '<section class="cari-detay" id="crDetay" aria-label="Cari detayı"><div class="cari-detay-bos">Soldan bir cari seçin</div></section>';
-}
-
-// v611 Faz 2: "⚡ Hızlı ekle" — yalnız cari oluşturma izni + ek şema hazırsa (aksi düğme/pencere çizilmez). Başarıda yeni karta gidilir (hızlı renkli satır).
 $hkSecenek = hizli_kart_secenekler($pdo, ['cari']);
-$hkDugme = hizli_kart_dugme_html('cari', ['git' => 'cari_kartlari.php?id={id}'], $pdo);
+$hkDugme = hizli_kart_dugme_html('cari', ['git' => 'cari_kartlari.php?id={id}', 'sinif' => 'ck-tb'], $pdo);
+
+// Başlangıçta pencere açıksa içeriği sunucudan bas (açılışta kayma / bekleme yok)
+$acikPencereHtml = '';
+$acikPencereBaslik = 'Cari Kayıt Kartı';
+if ($kart !== null) {
+    $acikPencereHtml = ckp_pencere_html($pdo, $kart, null, $sekme, $_GET);
+    $acikPencereBaslik = 'Cari Kayıt Kartı — ' . (string)$kart['kod'] . ' · ' . (string)$kart['unvan'];
+} elseif ($yeniAc || $kopya !== null) {
+    $acikPencereHtml = ckp_pencere_html($pdo, null, $kopya, $sekme, $_GET);
+    $acikPencereBaslik = $kopya !== null ? 'Cari Kayıt Kartı — Çoğalt' : 'Cari Kayıt Kartı — Yeni';
+}
 
 render_header('Cari Kayıt Kartları');
 cari_assets();
 require __DIR__ . '/config/cari_pencere_css.php';
+echo '<link rel="stylesheet" href="assets/cari-kartlari.css?v=' . (int)@filemtime(__DIR__ . '/assets/cari-kartlari.css') . '">' . "\n";
 render_flash();
-?>
-<div class="cari cari--tek-ekran pt" id="cari"<?= ($_GET['yeni'] ?? '') === '1' ? ' data-yeni="kart"' : '' ?>>
-  <?= cari_ust_menu('kartlar') ?>
-  <div class="cari-ana<?= $kart !== null ? ' cari-ana--detay' : '' ?>">
-    <?= cari_liste_kol_html($kartlar, $genel, $gruplar, $F, $kart !== null ? (int)$kart['id'] : null, $filtreli ? count($tum['satirlar']) : count($kartlar), $hkDugme) ?>
-    <?= $detay ?>
-  </div>
-  <div class="cari-menu-ortu" hidden></div>
-  <?= $menuler ?>
-  <?= cari_modal_hareket(['geri' => $kart !== null ? 'cari_kartlari.php?id=' . (int)$kart['id'] : 'cari_kartlari.php', 'tur' => 'tahsilat', 'kilitli' => $kilitli, 'odeme' => $odeme]) ?>
-  <?= cari_modal_kart(['geri' => 'cari_kartlari.php' . ($kart !== null ? '?id=' . (int)$kart['id'] : ''), 'gruplar' => $gruplar, 'kod_oneri' => cari_kod_oner($pdo), 'ek' => cari_ek_hazir($pdo), 'tipler' => cari_tipler($pdo, true), 'aktif_tipler' => cari_tipler($pdo)]) ?>
-  <?= cari_modal_iptal('cari_kartlari.php' . ($kart !== null ? '?id=' . (int)$kart['id'] : '')) ?>
-  <?= cari_json_script('crCariVeri', cari_veri_dizisi($tum['satirlar'])) ?>
-</div>
-<?php
+$geriUrl = 'cari_kartlari.php' . ($kart !== null ? '?id=' . (int)$kart['id'] : '');
+$ekModallar = cari_modal_hareket(['geri' => $geriUrl, 'tur' => 'tahsilat', 'kilitli' => null, 'odeme' => $odeme])
+    . cari_modal_iptal($geriUrl)
+    . cari_json_script('crCariVeri', cari_veri_dizisi($tumAktif));
+echo ckl_sayfa_html($pdo, $L, $F, $kart !== null ? (int)$kart['id'] : null, $hkDugme, $tercih, $acikPencereHtml, $acikPencereBaslik, $ekModallar);
 cari_scripts();
-echo hizli_kart_bilesen_html($hkSecenek);   // v611 Faz 2: ortak pencere (sayfa betiğinden SONRA; kendi CSS/JS'i içinde)
+echo '<script src="assets/cari-kartlari.js?v=' . (int)@filemtime(__DIR__ . '/assets/cari-kartlari.js') . '"></script>' . "\n";
+echo hizli_kart_bilesen_html($hkSecenek);
 render_footer();
