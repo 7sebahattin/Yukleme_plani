@@ -321,8 +321,10 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     await git(t, 'kasa_fisleri.php?kasa=' + KID);
     ok('yatay taşma yok; liste görünür, üst çubuk ekranda', (await tasma(t)) <= 0 && (await gorunurSay(t, SATIR)) === 7 && await t.$eval('.kf-top', e => e.getBoundingClientRect().right <= innerWidth + 1));
     await shot(t, 'kasa_tablet');
-    // 820'de sayfanın kendi kaydırma çubuğu var: pencere çubuktan kalan alanı iki yanda 12px boşlukla doldurur
-    ok('tablet Ekstre: pencere görünür alanı doldurur (iki yanda 12px), sayfa taşmaz', await ac(t, 'ekstre') && (await en(t)) === (await t.evaluate(() => document.documentElement.clientWidth)) - 24 && (await en(t)) > 700 && (await tasma(t)) <= 0, await olcu(t));
+    // style.css html { scrollbar-gutter: stable } sağda 15px ayırır: 100vw değil, örtünün (.kf-ortu) kendi genişliği esas
+    const tAc = await ac(t, 'ekstre'), ortuEn = await t.$eval('#kfPencere', e => Math.round(e.getBoundingClientRect().width));
+    ok('tablet Ekstre: pencere örtüyü iki yanda 12px boşlukla doldurur', tAc && ortuEn > 780 && (await en(t)) === ortuEn - 24, (await olcu(t)) + ' / örtü ' + ortuEn + ' / açıldı ' + tAc);
+    ok('tablet Ekstre: sayfa yana taşmaz', (await tasma(t)) <= 0, String(await tasma(t)));
     await buyut(t);
     ok('tablet Ekstre › Büyüt: tüm ekran', (await olcu(t)) === '0,0,820,1000', await olcu(t));
     await t.context().close();
