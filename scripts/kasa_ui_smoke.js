@@ -139,6 +139,15 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     ok('F2: Kasa Fişi penceresi; kasa seçili ve kilitli, cari alanı görünür', await pencere(p) && /Kasa Fişi/.test(await metin(p, '#kfPencereBaslik')) && (await p.inputValue(F('kasa_id'))) === KID && await goster(p, F('cari_ara')));
     const dlg = await p.$eval('#kfPencere .kf-pencere', e => { const r = e.getBoundingClientRect(), x = getComputedStyle(e.querySelector('.pm-close')).backgroundColor.match(/\d+/g).map(Number); return { z: +getComputedStyle(e.closest('.kf-ortu')).zIndex, ust: r.top >= 0, alt: r.bottom <= innerHeight, sol: r.left >= 0, sag: r.right <= innerWidth, kirmizi: x[0] > 150 && x[1] < 90 && x[2] < 90 }; });
     ok('pencere ekran içinde, z-index ≥ 560, kapatma düğmesi kırmızı', dlg.z >= 560 && dlg.ust && dlg.alt && dlg.sol && dlg.sag && dlg.kirmizi, JSON.stringify(dlg));
+    // v789: ortak .pm-dialog 700px sınırı Ekstre'yi ve Büyüt'ü kesmesin
+    const olcu = q => q.$eval('#kfPencere .kf-pencere', e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(','); });
+    const en = async q => +(await olcu(q)).split(',')[2];
+    const buyut = async q => { await q.click('.kf-pencere [data-pencere="buyut"]'); await bekle(200); };
+    ok('Kasa Fişi penceresi 700px', (await en(p)) === 700, await olcu(p));
+    await buyut(p);
+    ok('Kasa Fişi › Büyüt: pencere tüm ekranı kaplar', (await olcu(p)) === '0,0,1366,800', await olcu(p));
+    await buyut(p);
+    ok('Kasa Fişi › Büyüt yeniden: 700px\'e döner', (await en(p)) === 700, await olcu(p));
     let n0 = postSay(p);
     await p.click('[data-kf-kaydet]');
     ok('boş tutar: kutu işaretlenir, kayıt yazılmaz, pencere açık kalır', await kisaBekle(p, () => document.querySelector('#kfForm [name="tutar"]').classList.contains('kf-hatali')) && S1.say().hareket === D0.hareket && await goster(p, '#kfForm'));
@@ -194,6 +203,11 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     ok('Esc pencereyi kapatır', !(await goster(p, '#kfPencere')));
     ok('Kasa Ekstresi: satırlar ve kapanış bakiyesi kasanın bakiyesi', await ac(p, 'ekstre') && await kisaBekle(p, () => !!document.querySelector('#kfEkstreTablo tbody tr')) && (await metin(p, '#kfPencereGovde')).includes((D.kasalar[KID].bakiye / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2 })), await metin(p, '#kfPencereGovde'));
     await shot(p, 'kasa_pc_ekstre');
+    ok('Ekstre penceresi 1120px, ekran içinde', (await en(p)) === 1120 && (await tasma(p)) <= 0, await olcu(p));
+    await buyut(p);
+    ok('Ekstre › Büyüt: pencere tüm ekranı kaplar', (await olcu(p)) === '0,0,1366,800', await olcu(p));
+    await shot(p, 'kasa_pc_ekstre_buyuk');
+    await buyut(p);
     await p.keyboard.press('Escape');
     // yetersiz bakiye
     await git(p, 'kasa_fisleri.php?kasa=' + DID);
@@ -307,6 +321,9 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     await git(t, 'kasa_fisleri.php?kasa=' + KID);
     ok('yatay taşma yok; liste görünür, üst çubuk ekranda', (await tasma(t)) <= 0 && (await gorunurSay(t, SATIR)) === 7 && await t.$eval('.kf-top', e => e.getBoundingClientRect().right <= innerWidth + 1));
     await shot(t, 'kasa_tablet');
+    ok('tablet Ekstre: pencere ekran genişliğinde (796), sayfa taşmaz', await ac(t, 'ekstre') && (await en(t)) === 796 && (await tasma(t)) <= 0, await olcu(t));
+    await buyut(t);
+    ok('tablet Ekstre › Büyüt: tüm ekran', (await olcu(t)) === '0,0,820,1000', await olcu(t));
     await t.context().close();
 
     // ───────────────────────────── 5. MOBİL 390
