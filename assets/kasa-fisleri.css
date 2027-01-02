@@ -533,6 +533,7 @@ html[data-theme="dark"] .kf-hata { color: #ff8a82; }
   .kf-al, .kf-al--dar, .kf-al--kod, .kf-cari > .kf-al:nth-of-type(2) { grid-template-columns: 104px minmax(0, 1fr); gap: 6px; }
   .pt.pt.pt .kf-girdi, .pt.pt.pt .kf-unvan-girdi { height: 44px; min-height: 44px; font-size: 16px !important; }
   .kf-page .kf-cari .btn.hk-dugme { height: 44px; min-height: 44px; }
+  .kf-etiket-link { display: inline-flex; align-items: center; min-height: 44px; }
   .kf-tutar { width: 100%; justify-content: space-between; }
   .pt.pt.pt .kf-tutar input { width: min(220px, 60vw); height: 48px; }
   .kf-detay-alt { padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); }

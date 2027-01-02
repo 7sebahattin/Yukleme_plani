@@ -140,8 +140,8 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     const dlg = await p.$eval('#kfPencere .kf-pencere', e => { const r = e.getBoundingClientRect(), x = getComputedStyle(e.querySelector('.pm-close')).backgroundColor.match(/\d+/g).map(Number); return { z: +getComputedStyle(e.closest('.kf-ortu')).zIndex, ust: r.top >= 0, alt: r.bottom <= innerHeight, sol: r.left >= 0, sag: r.right <= innerWidth, kirmizi: x[0] > 150 && x[1] < 90 && x[2] < 90 }; });
     ok('pencere ekran içinde, z-index ≥ 560, kapatma düğmesi kırmızı', dlg.z >= 560 && dlg.ust && dlg.alt && dlg.sol && dlg.sag && dlg.kirmizi, JSON.stringify(dlg));
     let n0 = postSay(p);
-    await p.click('[data-kf-kaydet]'); await bekle(300);
-    ok('boş tutar: kutu işaretlenir, istek gitmez', await p.$eval(F('tutar'), e => e.classList.contains('kf-hatali')) && postSay(p) === n0);
+    await p.click('[data-kf-kaydet]');
+    ok('boş tutar: kutu işaretlenir, kayıt yazılmaz, pencere açık kalır', await kisaBekle(p, () => document.querySelector('#kfForm [name="tutar"]').classList.contains('kf-hatali')) && S1.say().hareket === D0.hareket && await goster(p, '#kfForm'));
     const cari = D0.cariler.find(c => /TİCARET/.test(c.unvan));
     await cariSec(p, cari);
     ok('cari seçilince gizli cari_id dolar', (await p.inputValue(F('cari_id'))) === String(cari.id));
@@ -401,7 +401,7 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     const K9 = Object.keys(S9.say().kasalar).find(i => S9.say().kasalar[i].ad === 'MERKEZ KASA');
     for (const vp of [{ width: 1366, height: 800 }, { width: 1024, height: 768 }]) {
       const pg = await sayfa(browser, S9, vp);
-      await git(pg, 'kasa_fisleri.php?kasa=' + K9);
+      await git(pg, 'kasa_fisleri.php?kasa=' + K9 + '&bas=2020-01-01');
       const o = await pg.evaluate(() => {
         const g = document.querySelector('.kf-table-wrap'), satir = [...g.querySelectorAll('tbody tr[data-id]')]; g.scrollTop = g.scrollHeight;
         const r = satir[satir.length - 1].getBoundingClientRect(), gr = g.getBoundingClientRect(), th = g.querySelector('thead th').getBoundingClientRect();

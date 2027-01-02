@@ -191,7 +191,7 @@ function kfl_satirlar(PDO $pdo, array $F): array
     array_push($p, KASA_DUZELTILDI, defined('STOK_FIS_ESKI_SURUM') ? STOK_FIS_ESKI_SURUM : KASA_DUZELTILDI);
     if ($F['belge'] !== '') {
         $w .= " AND (h.belge_no LIKE ? ESCAPE '!'";
-        $p[] = '%' . strtr(tr_buyuk($F['belge']), ['!' => '!!', '%' => '!%', '_' => '!_']);
+        $p[] = '%' . strtr(tr_buyuk($F['belge']), ['!' => '!!', '%' => '!%', '_' => '!_']) . (ctype_digit($F['belge']) ? '' : '%');   // yalnız rakamsa numaranın SONU, değilse içinde geçen
         if (ctype_digit($F['belge']) && function_exists('sebo_kf_hazir') && sebo_kf_hazir($pdo)) {
             $w .= ' OR EXISTS (SELECT 1 FROM sebo_kasa_bag sb WHERE sb.belge_no = ? AND (sb.fis_id = h.id OR sb.fis_id = h.bagli_id))';
             $p[] = (int)$F['belge'];
